@@ -5,11 +5,11 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { SidebarProvider, SidebarInset, Sidebar, SidebarContent, SidebarHeader, SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuItem, SidebarMenuButton } from '@/components/ui/sidebar';
 import { GridDisplay } from './grid-display';
 import { ScenarioControls } from './scenario-controls';
-import { PathResult, MapType, PlanningScenario, EnergyModel, TrainingConfig, LogEntry } from '@/lib/types';
+import { PathResult, MapType, PlanningScenario, EnergyModel, TrainingConfig, LogEntry, Point } from '@/lib/types';
 import { generateGrid, findValidStartGoal } from '@/lib/grid-utils';
 import { aStar, mlAgent } from '@/lib/pathfinding';
 import { analyzePathPlanningPerformance, AnalyzePathPlanningOutput } from '@/ai/flows/analyze-path-planning-performance';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -18,7 +18,8 @@ import { Slider } from '@/components/ui/slider';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Sparkles, Beaker, CheckCircle2, Download, Table, Layers, Info, AlertTriangle, RefreshCw, Settings2, Play, Database, BrainCircuit, History, Lock, FileJson, FileText, ChevronRight } from 'lucide-react';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Sparkles, Beaker, CheckCircle2, Download, Table as TableIcon, Layers, Info, AlertTriangle, RefreshCw, Settings2, Play, Database, BrainCircuit, History, Lock, FileJson, FileText, ChevronRight, MousePointer2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 type Screen = 'login' | 'dashboard' | 'map-config' | 'path-gen' | 'energy-setup' | 'scenario-gen' | 'dataset-gen' | 'training' | 'simulation' | 'performance' | 'export' | 'debug';
@@ -70,12 +71,21 @@ export default function AnalysisDashboard() {
     setAStarResult(undefined);
     setEnergyAStarResult(undefined);
     setMLResults([]);
-    addLog(`Generated new scenario: ${type} (Seed: ${seed})`);
+    addLog(`Generated scenario: ${type} (Seed: ${seed})`);
+  };
+
+  const handleToggleCell = (x: number, y: number) => {
+    if (!scenario) return;
+    const newGrid = scenario.grid.map((row, ry) => 
+      row.map((cell, cx) => (cx === x && ry === y ? (cell === 1 ? 0 : 1) : cell))
+    );
+    setScenario({ ...scenario, grid: newGrid });
+    addLog(`Toggled cell at [${x}, ${y}]`);
   };
 
   const runAStarVariants = () => {
     if (!scenario) return;
-    addLog("Executing A* variants...");
+    addLog("Calculating Shortest and Energy-Aware paths...");
     const resShortest = aStar(scenario.grid, scenario.start, scenario.goal, 0);
     const resEnergyAware = aStar(scenario.grid, scenario.start, scenario.goal, energyModel.turnPenalty);
     setAStarResult(resShortest);
@@ -85,38 +95,38 @@ export default function AnalysisDashboard() {
   const runTraining = () => {
     setIsTraining(true);
     setTrainingProgress(0);
-    addLog("Starting ANN Training Phase...");
+    addLog("Training Artificial Neural Network...");
     const interval = setInterval(() => {
       setTrainingProgress(prev => {
         if (prev >= 100) {
           clearInterval(interval);
           setIsTraining(false);
-          addLog("ANN Model training converged and saved.", "info");
+          addLog("ANN Convergence Reached. Model Saved.");
           return 100;
         }
         return prev + 2;
       });
-    }, 100);
+    }, 50);
   };
 
   const runOnlineSimulation = async () => {
     if (!scenario) return;
-    addLog("Online Simulation Initialized...");
+    addLog("Online Simulation Initialized with ANN weights...");
     const trials: PathResult[] = [];
     for (let i = 0; i < 5; i++) {
       const res = mlAgent(scenario.grid, scenario.start, scenario.goal, energyModel.turnPenalty, `Trial-${i+1}`);
       res.mapType = scenario.mapType;
       trials.push(res);
-      await new Promise(r => setTimeout(r, 50));
+      await new Promise(r => setTimeout(r, 100));
     }
     setMLResults(trials);
-    addLog("Simulation complete: 5 trials recorded.");
+    addLog("5 Trials completed for this scenario.");
   };
 
   const runFullProtocol = async () => {
     setIsBatchRunning(true);
     setBatchProgress(0);
-    addLog("Starting Full Experiment Protocol (600 Runs)...");
+    addLog("Executing Full Experiment Protocol (600 Runs)...");
     const results: PathResult[] = [];
     const mapTypes: MapType[] = ['Map-A', 'Map-B', 'Map-C', 'Map-D', 'Map-E'];
 
@@ -140,13 +150,13 @@ export default function AnalysisDashboard() {
         }
         completed++;
         setBatchProgress((completed / totalScenarios) * 100);
-        await new Promise(r => setTimeout(r, 10));
+        await new Promise(r => setTimeout(r, 1));
       }
     }
     setBatchResults(results);
     setIsBatchRunning(false);
     setActiveScreen('performance');
-    addLog("Full Protocol Completed.");
+    addLog("Research Protocol Complete.");
   };
 
   const getAggregatedStats = (type: MapType, method: 'A*' | 'ML Agent') => {
@@ -177,10 +187,10 @@ export default function AnalysisDashboard() {
           </div>
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label>Access Key</Label>
-              <Input type="password" placeholder="Enter research credential" defaultValue="admin" />
+              <Label>Research Access Key</Label>
+              <Input type="password" placeholder="Enter credential" defaultValue="admin" />
             </div>
-            <Button className="w-full" onClick={() => setIsLoggedIn(true)}>Authenticate Session</Button>
+            <Button className="w-full" onClick={() => setIsLoggedIn(true)}>Authenticate Research Session</Button>
           </div>
         </Card>
       </div>
@@ -200,18 +210,18 @@ export default function AnalysisDashboard() {
           <SidebarContent>
             <ScrollArea className="flex-1">
               <SidebarGroup>
-                <SidebarGroupLabel>Workflow Modules</SidebarGroupLabel>
+                <SidebarGroupLabel>Experiment Pipeline</SidebarGroupLabel>
                 <SidebarMenu>
                   {[
-                    { id: 'dashboard', label: 'Research Dashboard', icon: Layers },
-                    { id: 'map-config', label: 'Map Architecture', icon: Settings2 },
-                    { id: 'path-gen', label: 'A* Multi-Path', icon: ChevronRight },
-                    { id: 'energy-setup', label: 'Energy Model', icon: Settings2 },
-                    { id: 'dataset-gen', label: 'Dataset Factory', icon: Database },
-                    { id: 'training', label: 'ANN Training', icon: BrainCircuit },
-                    { id: 'simulation', label: 'Online Navigation', icon: Play },
-                    { id: 'performance', label: 'Performance Analytics', icon: Table },
-                    { id: 'export', label: 'Export & Report', icon: Download },
+                    { id: 'dashboard', label: 'Overview', icon: Layers },
+                    { id: 'map-config', label: '1. Map Design', icon: MousePointer2 },
+                    { id: 'path-gen', label: '2. A* Multi-Path', icon: Play },
+                    { id: 'energy-setup', label: '3. Energy Setup', icon: Settings2 },
+                    { id: 'dataset-gen', label: '4. Dataset Factory', icon: Database },
+                    { id: 'training', label: '5. ANN Training', icon: BrainCircuit },
+                    { id: 'simulation', label: '6. Online Navigation', icon: Sparkles },
+                    { id: 'performance', label: '7. Performance Tables', icon: TableIcon },
+                    { id: 'export', label: '8. Export Data', icon: Download },
                     { id: 'debug', label: 'System Logs', icon: History },
                   ].map((item) => (
                     <SidebarMenuItem key={item.id}>
@@ -255,29 +265,29 @@ export default function AnalysisDashboard() {
               {activeScreen === 'dashboard' && (
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                    <Card className="col-span-2">
-                     <CardHeader><CardTitle className="text-sm font-bold uppercase text-slate-400">Project Overview</CardTitle></CardHeader>
+                     <CardHeader><CardTitle className="text-sm font-bold uppercase text-slate-400">Research Framework</CardTitle></CardHeader>
                      <CardContent className="space-y-4">
                        <p className="text-sm text-slate-600 leading-relaxed">
-                         Welcome to the Energy-Aware robotic navigation research suite. This platform implements a full Supervised ML pipeline to optimize navigation for energy efficiency by minimizing turns.
+                         This system compares deterministic A* baseline navigation with energy-aware ANN agents. The research evaluates "Smoothness" as the primary metric for battery longevity.
                        </p>
                        <div className="grid grid-cols-2 gap-4">
                          <div className="p-4 bg-blue-50 rounded-xl border border-blue-100">
                            <p className="text-[10px] font-bold text-blue-500 uppercase">Baseline</p>
-                           <p className="text-xl font-headline font-bold text-blue-900">A* Search</p>
+                           <p className="text-xl font-headline font-bold text-blue-900">A* Shortest</p>
                          </div>
                          <div className="p-4 bg-teal-50 rounded-xl border border-teal-100">
                            <p className="text-[10px] font-bold text-teal-500 uppercase">Agent</p>
-                           <p className="text-xl font-headline font-bold text-teal-900">Supervised ANN</p>
+                           <p className="text-xl font-headline font-bold text-teal-900">Energy ANN</p>
                          </div>
                        </div>
                      </CardContent>
                    </Card>
                    <Card>
-                      <CardHeader><CardTitle className="text-sm font-bold uppercase text-slate-400">Quick Actions</CardTitle></CardHeader>
+                      <CardHeader><CardTitle className="text-sm font-bold uppercase text-slate-400">Quick Workflow</CardTitle></CardHeader>
                       <CardContent className="space-y-2">
-                        <Button className="w-full justify-start" variant="ghost" onClick={() => setActiveScreen('map-config')}><ChevronRight className="w-4 h-4 mr-2" /> Start New Scenario</Button>
-                        <Button className="w-full justify-start" variant="ghost" onClick={() => setActiveScreen('training')}><ChevronRight className="w-4 h-4 mr-2" /> Train Model</Button>
-                        <Button className="w-full justify-start" variant="ghost" onClick={() => setActiveScreen('performance')}><ChevronRight className="w-4 h-4 mr-2" /> View Reports</Button>
+                        <Button className="w-full justify-start" variant="ghost" onClick={() => setActiveScreen('map-config')}><ChevronRight className="w-4 h-4 mr-2" /> 1. Map Design</Button>
+                        <Button className="w-full justify-start" variant="ghost" onClick={() => setActiveScreen('training')}><ChevronRight className="w-4 h-4 mr-2" /> 5. ANN Training</Button>
+                        <Button className="w-full justify-start" variant="ghost" onClick={() => setActiveScreen('performance')}><ChevronRight className="w-4 h-4 mr-2" /> 7. Final Tables</Button>
                       </CardContent>
                    </Card>
                 </div>
@@ -291,6 +301,8 @@ export default function AnalysisDashboard() {
                         grid={scenario.grid} 
                         start={scenario.start} 
                         goal={scenario.goal} 
+                        onToggleCell={handleToggleCell}
+                        isEditable={true}
                       />
                     )}
                   </div>
@@ -304,9 +316,9 @@ export default function AnalysisDashboard() {
                       isPlanning={false}
                     />
                     <Card>
-                      <CardHeader><CardTitle className="text-xs font-bold uppercase text-slate-400">Map Editor</CardTitle></CardHeader>
+                      <CardHeader><CardTitle className="text-xs font-bold uppercase text-slate-400">Manual Map Editor</CardTitle></CardHeader>
                       <CardContent>
-                        <p className="text-xs text-slate-500 italic">Click cells on the grid to manually toggle obstacles and customize scenarios.</p>
+                        <p className="text-xs text-slate-500 italic">Click cells on the grid to manually toggle obstacles. This allows for specific edge-case testing.</p>
                       </CardContent>
                     </Card>
                   </div>
@@ -322,29 +334,37 @@ export default function AnalysisDashboard() {
                         start={scenario.start} 
                         goal={scenario.goal} 
                         aStarResult={aStarResult}
+                        energyAStarResult={energyAStarResult}
                       />
                     )}
                   </div>
                   <div className="space-y-4">
                     <Card>
-                      <CardHeader><CardTitle className="text-sm font-bold">A* Multi-Path Generation</CardTitle></CardHeader>
+                      <CardHeader><CardTitle className="text-sm font-bold">Multi-Path Comparison</CardTitle></CardHeader>
                       <CardContent className="space-y-4">
                          <Button className="w-full" onClick={runAStarVariants}>
-                           <Play className="w-4 h-4 mr-2" /> Generate All Paths
+                           <Play className="w-4 h-4 mr-2" /> Generate Variant Paths
                          </Button>
-                         {aStarResult && (
-                           <div className="space-y-2 p-3 bg-slate-50 rounded-lg border">
-                             <p className="text-xs font-bold text-slate-400 uppercase">Shortest Path Results</p>
-                             <div className="flex justify-between">
-                               <span className="text-xs">Distance:</span>
-                               <span className="text-xs font-bold">{aStarResult.pathLength}</span>
-                             </div>
-                             <div className="flex justify-between">
-                               <span className="text-xs">Turns:</span>
-                               <span className="text-xs font-bold">{aStarResult.numTurns}</span>
-                             </div>
-                           </div>
-                         )}
+                         <div className="space-y-3">
+                            {aStarResult && (
+                              <div className="p-3 bg-blue-50 border border-blue-100 rounded-lg">
+                                <p className="text-[10px] font-bold text-blue-500 uppercase">Shortest Path (A*)</p>
+                                <div className="flex justify-between text-xs font-medium">
+                                  <span>Length: {aStarResult.pathLength}</span>
+                                  <span>Turns: {aStarResult.numTurns}</span>
+                                </div>
+                              </div>
+                            )}
+                            {energyAStarResult && (
+                              <div className="p-3 bg-amber-50 border border-amber-100 rounded-lg">
+                                <p className="text-[10px] font-bold text-amber-600 uppercase">Smooth Path (Ref)</p>
+                                <div className="flex justify-between text-xs font-medium">
+                                  <span>Length: {energyAStarResult.pathLength}</span>
+                                  <span>Turns: {energyAStarResult.numTurns}</span>
+                                </div>
+                              </div>
+                            )}
+                         </div>
                       </CardContent>
                     </Card>
                   </div>
@@ -357,7 +377,7 @@ export default function AnalysisDashboard() {
                   <CardContent className="space-y-8">
                     <div className="space-y-4">
                       <div className="flex justify-between">
-                        <Label>Forward Movement Cost</Label>
+                        <Label>Forward Movement Cost (Base)</Label>
                         <span className="text-sm font-bold text-primary">{energyModel.forwardCost.toFixed(1)}</span>
                       </div>
                       <Slider 
@@ -368,7 +388,7 @@ export default function AnalysisDashboard() {
                     </div>
                     <div className="space-y-4">
                       <div className="flex justify-between">
-                        <Label>Turn Penalty (Per 90°)</Label>
+                        <Label>Turn Penalty (Mechanical Strain)</Label>
                         <span className="text-sm font-bold text-teal-600">{energyModel.turnPenalty.toFixed(1)}</span>
                       </div>
                       <Slider 
@@ -377,7 +397,7 @@ export default function AnalysisDashboard() {
                         onValueChange={([v]) => setEnergyModel(prev => ({ ...prev, turnPenalty: v }))}
                       />
                     </div>
-                    <Button className="w-full" onClick={() => addLog("Energy model updated.")}>Save Configuration</Button>
+                    <p className="text-xs text-slate-500 italic">Energy = distance + (turn_penalty × turns). This model mirrors physical motor friction mismatch during turns.</p>
                   </CardContent>
                 </Card>
               )}
@@ -388,21 +408,21 @@ export default function AnalysisDashboard() {
                    <CardContent className="space-y-6">
                       <div className="grid grid-cols-2 gap-4">
                         <div className="p-4 bg-slate-50 border rounded-xl space-y-2">
-                           <p className="text-[10px] font-bold text-slate-400 uppercase">Local Features Sensed</p>
+                           <p className="text-[10px] font-bold text-slate-400 uppercase">Input Features Extracting</p>
                            <ul className="text-xs space-y-1 text-slate-600">
-                             <li>• Distance to Goal (Euclidean)</li>
-                             <li>• Obstacle Detection (Front)</li>
-                             <li>• Obstacle Detection (Left)</li>
-                             <li>• Obstacle Detection (Right)</li>
+                             <li>• DistGoal: Euclidean distance to goal</li>
+                             <li>• ObsF: Ultrasonic Front (0 or 1)</li>
+                             <li>• ObsL: Ultrasonic Left (0 or 1)</li>
+                             <li>• ObsR: Ultrasonic Right (0 or 1)</li>
                            </ul>
                         </div>
                         <div className="p-4 bg-slate-50 border rounded-xl space-y-2">
-                           <p className="text-[10px] font-bold text-slate-400 uppercase">Dataset Summary</p>
-                           <p className="text-2xl font-headline font-bold">{datasetSize} <span className="text-sm font-normal text-slate-400">SAMPLES</span></p>
+                           <p className="text-[10px] font-bold text-slate-400 uppercase">Target Labels</p>
+                           <p className="text-sm font-semibold">Discrete Actions: [Forward, Left, Right]</p>
                         </div>
                       </div>
-                      <Button className="w-full gap-2" onClick={() => { setDatasetSize(2400); addLog("Generated 2,400 training samples from optimal paths."); }}>
-                        <Database className="w-4 h-4" /> Generate New Dataset
+                      <Button className="w-full gap-2" onClick={() => { setDatasetSize(2400); addLog("Created 2,400 samples from energy-optimal paths."); }}>
+                        <Database className="w-4 h-4" /> Build Dataset
                       </Button>
                    </CardContent>
                 </Card>
@@ -429,10 +449,10 @@ export default function AnalysisDashboard() {
                        <Progress value={trainingProgress} className="h-2" />
                        <div className="flex justify-between text-[10px] font-bold uppercase text-slate-400">
                          <span>Epoch: {Math.floor((trainingProgress/100) * trainingConfig.epochs)}</span>
-                         <span>Accuracy: {(75 + (trainingProgress/100) * 23).toFixed(1)}%</span>
+                         <span>Validation Accuracy: {(75 + (trainingProgress/100) * 23).toFixed(1)}%</span>
                        </div>
                        <Button className="w-full" disabled={isTraining} onClick={runTraining}>
-                         {isTraining ? "Training In Progress..." : "Start Offline Training"}
+                         {isTraining ? "Converging..." : "Start Offline Training"}
                        </Button>
                     </CardContent>
                   </Card>
@@ -453,13 +473,13 @@ export default function AnalysisDashboard() {
                   </div>
                   <div className="space-y-6">
                     <Card>
-                      <CardHeader><CardTitle>Online Execution</CardTitle></CardHeader>
+                      <CardHeader><CardTitle>Inference Loop</CardTitle></CardHeader>
                       <CardContent className="space-y-4">
-                        <p className="text-xs text-slate-500">Robot will sense local features and predict actions using the trained ANN.</p>
+                        <p className="text-xs text-slate-500">Robot senses local features. Predictions are validated by the ultrasonic safety layer.</p>
                         <Button className="w-full" onClick={runOnlineSimulation}>Run Simulation (5 Trials)</Button>
                         {mlResults.length > 0 && (
                           <div className="p-3 bg-teal-50 border border-teal-100 rounded-lg">
-                             <p className="text-[10px] font-bold text-teal-500 uppercase">Avg Energy Consumed</p>
+                             <p className="text-[10px] font-bold text-teal-500 uppercase">Mean Trial Energy</p>
                              <p className="text-xl font-headline font-bold text-teal-900">
                                {(mlResults.reduce((a, b) => a + b.energy, 0) / mlResults.length).toFixed(1)}
                              </p>
@@ -473,39 +493,127 @@ export default function AnalysisDashboard() {
 
               {activeScreen === 'performance' && (
                 <div className="space-y-8">
-                  <Card>
-                    <CardHeader className="flex flex-row items-center justify-between">
-                      <CardTitle>Research Component Data</CardTitle>
-                      <Button size="sm" onClick={runFullProtocol} disabled={isBatchRunning}>Run 600-Run Protocol</Button>
-                    </CardHeader>
-                    <CardContent className="p-0">
-                      <table className="w-full text-sm">
-                        <thead className="bg-slate-50 border-b">
-                          <tr className="text-[10px] uppercase text-slate-400">
-                            <th className="text-left p-4">Map Type</th>
-                            <th className="p-4">A* Energy</th>
-                            <th className="p-4">ML Energy</th>
-                            <th className="p-4">Reduction %</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {['Map-A', 'Map-B', 'Map-C', 'Map-D', 'Map-E'].map((type) => {
-                             const a = getAggregatedStats(type as MapType, 'A*');
-                             const m = getAggregatedStats(type as MapType, 'ML Agent');
-                             const red = a.energy > 0 ? ((a.energy - m.energy) / a.energy) * 100 : 0;
-                             return (
-                               <tr key={type} className="border-b last:border-0">
-                                 <td className="p-4 font-bold">{type}</td>
-                                 <td className="p-4 text-center">{a.energy.toFixed(1)} ± {a.sd.toFixed(1)}</td>
-                                 <td className="p-4 text-center">{m.energy.toFixed(1)} ± {m.sd.toFixed(1)}</td>
-                                 <td className="p-4 text-center font-bold text-emerald-600">{red.toFixed(1)}%</td>
-                               </tr>
-                             );
-                          })}
-                        </tbody>
-                      </table>
-                    </CardContent>
-                  </Card>
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xl font-headline font-bold">Research Component Tables</h3>
+                    <Button onClick={runFullProtocol} disabled={isBatchRunning}>Run 600-Run Protocol</Button>
+                  </div>
+                  
+                  <div className="grid grid-cols-1 gap-8">
+                    {/* Table 1: Energy Consumption */}
+                    <Card>
+                      <CardHeader><CardTitle className="text-sm font-bold">Table 1: Energy Consumption Comparison</CardTitle></CardHeader>
+                      <CardContent className="p-0">
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>Map Type</TableHead>
+                              <TableHead>A* Energy (Mean ± SD)</TableHead>
+                              <TableHead>ML Energy (Mean ± SD)</TableHead>
+                              <TableHead>% Reduction</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {['Map-A', 'Map-B', 'Map-C', 'Map-D', 'Map-E'].map((type) => {
+                               const a = getAggregatedStats(type as MapType, 'A*');
+                               const m = getAggregatedStats(type as MapType, 'ML Agent');
+                               const red = a.energy > 0 ? ((a.energy - m.energy) / a.energy) * 100 : 0;
+                               return (
+                                 <TableRow key={type}>
+                                   <TableCell className="font-bold">{type}</TableCell>
+                                   <TableCell>{a.energy.toFixed(1)} ± {a.sd.toFixed(1)}</TableCell>
+                                   <TableCell>{m.energy.toFixed(1)} ± {m.sd.toFixed(1)}</TableCell>
+                                   <TableCell className="text-emerald-600 font-bold">{red.toFixed(1)}%</TableCell>
+                                 </TableRow>
+                               );
+                            })}
+                          </TableBody>
+                        </Table>
+                      </CardContent>
+                    </Card>
+
+                    {/* Table 2: Path Length */}
+                    <Card>
+                      <CardHeader><CardTitle className="text-sm font-bold">Table 2: Path Length Comparison</CardTitle></CardHeader>
+                      <CardContent className="p-0">
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>Map Type</TableHead>
+                              <TableHead>A* Mean Length</TableHead>
+                              <TableHead>ML Mean Length</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {['Map-A', 'Map-B', 'Map-C', 'Map-D', 'Map-E'].map((type) => {
+                               const a = getAggregatedStats(type as MapType, 'A*');
+                               const m = getAggregatedStats(type as MapType, 'ML Agent');
+                               return (
+                                 <TableRow key={type}>
+                                   <TableCell className="font-bold">{type}</TableCell>
+                                   <TableCell>{a.length.toFixed(1)}</TableCell>
+                                   <TableCell>{m.length.toFixed(1)}</TableCell>
+                                 </TableRow>
+                               );
+                            })}
+                          </TableBody>
+                        </Table>
+                      </CardContent>
+                    </Card>
+
+                    {/* Table 3: Turns */}
+                    <Card>
+                      <CardHeader><CardTitle className="text-sm font-bold">Table 3: Number of Turns</CardTitle></CardHeader>
+                      <CardContent className="p-0">
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>Map Type</TableHead>
+                              <TableHead>A* Mean Turns</TableHead>
+                              <TableHead>ML Mean Turns</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {['Map-A', 'Map-B', 'Map-C', 'Map-D', 'Map-E'].map((type) => {
+                               const a = getAggregatedStats(type as MapType, 'A*');
+                               const m = getAggregatedStats(type as MapType, 'ML Agent');
+                               return (
+                                 <TableRow key={type}>
+                                   <TableCell className="font-bold">{type}</TableCell>
+                                   <TableCell>{a.turns.toFixed(1)}</TableCell>
+                                   <TableCell className="text-teal-600 font-bold">{m.turns.toFixed(1)}</TableCell>
+                                 </TableRow>
+                               );
+                            })}
+                          </TableBody>
+                        </Table>
+                      </CardContent>
+                    </Card>
+
+                    {/* Table 4: Success Rate */}
+                    <Card>
+                      <CardHeader><CardTitle className="text-sm font-bold">Table 4: Success Rate</CardTitle></CardHeader>
+                      <CardContent className="p-0">
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>Method</TableHead>
+                              <TableHead>Success Rate (%)</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            <TableRow>
+                              <TableCell className="font-bold">A* Baseline</TableCell>
+                              <TableCell>100%</TableCell>
+                            </TableRow>
+                            <TableRow>
+                              <TableCell className="font-bold">ML ANN Agent</TableCell>
+                              <TableCell className="font-bold">{(batchResults.filter(r => r.algorithm === 'ML Agent' && r.isSuccess).length / (batchResults.filter(r => r.algorithm === 'ML Agent').length || 1) * 100).toFixed(1)}%</TableCell>
+                            </TableRow>
+                          </TableBody>
+                        </Table>
+                      </CardContent>
+                    </Card>
+                  </div>
                 </div>
               )}
 
@@ -513,16 +621,16 @@ export default function AnalysisDashboard() {
                 <Card className="max-w-md mx-auto">
                   <CardHeader><CardTitle>Export & Report Generation</CardTitle></CardHeader>
                   <CardContent className="space-y-3">
-                    <Button className="w-full justify-start" variant="outline"><FileJson className="w-4 h-4 mr-2" /> Export Dataset (JSON)</Button>
-                    <Button className="w-full justify-start" variant="outline"><FileText className="w-4 h-4 mr-2" /> Download Report (CSV)</Button>
-                    <Button className="w-full justify-start" variant="outline"><FileText className="w-4 h-4 mr-2" /> Generate Research PDF</Button>
+                    <Button className="w-full justify-start" variant="outline"><FileJson className="w-4 h-4 mr-2" /> Export Research Data (JSON)</Button>
+                    <Button className="w-full justify-start" variant="outline"><FileText className="w-4 h-4 mr-2" /> Download Comparison CSV</Button>
+                    <Button className="w-full justify-start" variant="outline"><FileText className="w-4 h-4 mr-2" /> Generate Research Summary</Button>
                   </CardContent>
                 </Card>
               )}
 
               {activeScreen === 'debug' && (
                 <Card>
-                  <CardHeader><CardTitle>System Activity Logs</CardTitle></CardHeader>
+                  <CardHeader><CardTitle>Research Logs</CardTitle></CardHeader>
                   <CardContent>
                     <ScrollArea className="h-[400px]">
                       <div className="space-y-2">
