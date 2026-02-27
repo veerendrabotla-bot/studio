@@ -30,23 +30,24 @@ export function ScenarioControls({
   const [seed, setSeed] = React.useState(0);
 
   useEffect(() => {
+    // Generate initial seed on client only
     setSeed(Math.floor(Math.random() * 10000));
   }, []);
 
   return (
-    <Card className="shadow-lg border-none bg-white">
-      <CardHeader className="pb-4">
-        <CardTitle className="text-xl flex items-center gap-2 font-headline">
-          <Settings2 className="w-5 h-5 text-primary" />
-          Scenario Configuration
+    <Card className="shadow-lg border-none bg-white overflow-hidden">
+      <CardHeader className="pb-4 bg-slate-50/50 border-b">
+        <CardTitle className="text-lg flex items-center gap-2 font-headline font-bold text-slate-700">
+          <Settings2 className="w-4 h-4 text-primary" />
+          Experiment Config
         </CardTitle>
       </CardHeader>
-      <CardContent className="space-y-6">
+      <CardContent className="space-y-6 pt-6">
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-2">
-            <Label htmlFor="map-type">Map Category</Label>
+            <Label htmlFor="map-type" className="text-[10px] uppercase font-bold text-slate-400">Map Architecture</Label>
             <Select value={mapType} onValueChange={(v) => setMapType(v as MapType)}>
-              <SelectTrigger id="map-type">
+              <SelectTrigger id="map-type" className="bg-slate-50 border-slate-200">
                 <SelectValue placeholder="Select type" />
               </SelectTrigger>
               <SelectContent>
@@ -59,10 +60,11 @@ export function ScenarioControls({
             </Select>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="seed">Global Seed</Label>
+            <Label htmlFor="seed" className="text-[10px] uppercase font-bold text-slate-400">Global Seed</Label>
             <Input 
               id="seed" 
               type="number" 
+              className="bg-slate-50 border-slate-200"
               value={seed} 
               onChange={(e) => setSeed(parseInt(e.target.value) || 0)} 
             />
@@ -70,30 +72,34 @@ export function ScenarioControls({
         </div>
 
         <Button 
-          className="w-full bg-primary hover:bg-primary/90" 
+          className="w-full bg-primary hover:bg-primary/90 shadow-md font-bold text-xs h-11" 
           onClick={() => onGenerate(mapType, seed)}
           disabled={isGenerating}
         >
           {isGenerating ? <RefreshCw className="w-4 h-4 animate-spin mr-2" /> : <RefreshCw className="w-4 h-4 mr-2" />}
-          Generate Map & Scenario
+          GENERATE SCENARIO
         </Button>
 
-        <div className="pt-4 border-t space-y-3">
-          <Label className="text-xs uppercase text-muted-foreground font-semibold">Simulation Control</Label>
+        <div className="pt-6 border-t space-y-4">
+          <Label className="text-[10px] uppercase text-muted-foreground font-bold tracking-widest">Protocol Execution</Label>
           <div className="grid grid-cols-1 gap-3">
             <div className="grid grid-cols-2 gap-3">
-              <Button variant="outline" onClick={onRunAStar} disabled={isPlanning}>
-                <Play className="w-4 h-4 mr-2 text-blue-600" />
-                Run A*
+              <Button variant="outline" onClick={onRunAStar} disabled={isPlanning} className="h-10 border-blue-200 hover:bg-blue-50 text-blue-700 font-bold text-[11px]">
+                <Play className="w-3.5 h-3.5 mr-2" />
+                RUN A*
               </Button>
-              <Button variant="outline" onClick={onRunMLTrials} disabled={isPlanning}>
-                <BarChart3 className="w-4 h-4 mr-2 text-teal-600" />
-                Run ML (5x)
+              <Button variant="outline" onClick={onRunMLTrials} disabled={isPlanning} className="h-10 border-teal-200 hover:bg-teal-50 text-teal-700 font-bold text-[11px]">
+                <BarChart3 className="w-3.5 h-3.5 mr-2" />
+                RUN ML (5X)
               </Button>
             </div>
-            <Button className="bg-slate-800 hover:bg-slate-900" onClick={onRunFullProtocol} disabled={isPlanning}>
-              <Database className="w-4 h-4 mr-2" />
-              Run Full Protocol (600 Runs)
+            <Button 
+              className="bg-slate-800 hover:bg-slate-900 shadow-lg font-bold text-[11px] h-10 gap-2" 
+              onClick={onRunFullProtocol} 
+              disabled={isPlanning}
+            >
+              <Database className="w-4 h-4" />
+              FULL PROTOCOL (600 RUNS)
             </Button>
           </div>
         </div>

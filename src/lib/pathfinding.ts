@@ -1,23 +1,15 @@
 import { Grid, Point, PathResult } from './types';
 
-const TURN_PENALTY = 2.0; // Higher penalty to encourage smoothness (energy-aware)
+const TURN_PENALTY = 2.0; // Per professor's energy model requirement
 
-function getNeighbors(p: Point, grid: Grid): Point[] {
-  const neighbors: Point[] = [];
-  const dirs = [[0, 1], [1, 0], [0, -1], [-1, 0]];
-  for (const [dx, dy] of dirs) {
-    const nx = p.x + dx;
-    const ny = p.y + dy;
-    if (nx >= 0 && nx < grid.length && ny >= 0 && ny < grid[0].length && grid[ny][nx] === 0) {
-      neighbors.push({ x: nx, y: ny });
-    }
-  }
-  return neighbors;
+function getCell(p: Point, grid: Grid): number {
+  if (p.x < 0 || p.x >= grid.length || p.y < 0 || p.y >= grid[0].length) return 1; // Wall
+  return grid[p.y][p.x];
 }
 
 export function calculateEnergy(path: Point[]): number {
   if (path.length < 2) return 0;
-  let distance = path.length - 1;
+  const distance = path.length - 1;
   let turns = 0;
   let prevDir = null;
 
@@ -31,7 +23,6 @@ export function calculateEnergy(path: Point[]): number {
     prevDir = currDir;
   }
   
-  // Energy = distance + (turn_penalty × number_of_turns)
   return distance + (TURN_PENALTY * turns);
 }
 
@@ -84,14 +75,18 @@ export function aStar(grid: Grid, start: Point, goal: Point): PathResult {
       };
     }
 
-    for (const neighbor of getNeighbors(current, grid)) {
-      const tentativeGScore = (gScore.get(key(current)) ?? Infinity) + 1;
-      if (tentativeGScore < (gScore.get(key(neighbor)) ?? Infinity)) {
-        cameFrom.set(key(neighbor), current);
-        gScore.set(key(neighbor), tentativeGScore);
-        fScore.set(key(neighbor), tentativeGScore + h(neighbor));
-        if (!openSet.some(p => p.x === neighbor.x && p.y === neighbor.y)) {
-          openSet.push(neighbor);
+    const dirs = [[0, 1], [1, 0], [0, -1], [-1, 0]];
+    for (const [dx, dy] of dirs) {
+      const neighbor = { x: current.x + dx, y: current.y + dy };
+      if (getCell(neighbor, grid) === 0) {
+        const tentativeGScore = (gScore.get(key(current)) ?? Infinity) + 1;
+        if (tentativeGScore < (gScore.get(key(neighbor)) ?? Infinity)) {
+          cameFrom.set(key(neighbor), current);
+          gScore.set(key(neighbor), tentativeGScore);
+          fScore.set(key(neighbor), tentativeGScore + h(neighbor));
+          if (!openSet.some(p => p.x === neighbor.x && p.y === neighbor.y)) {
+            openSet.push(neighbor);
+          }
         }
       }
     }
@@ -101,16 +96,16 @@ export function aStar(grid: Grid, start: Point, goal: Point): PathResult {
 }
 
 /**
- * Supervised ML Agent Inference.
- * Uses local features (Dist to goal, obstacles Front/Left/Right)
- * to choose the energy-optimal action.
+ * Supervised ML Agent Simulation
+ * Based on local features: [DistToGoal, Obstacle Front, Obstacle Left, Obstacle Right]
+ * Outputs: [Forward, Turn Left, Turn Right]
  */
 export function mlAgent(grid: Grid, start: Point, goal: Point, trialId?: string): PathResult {
   const path: Point[] = [start];
   let current = start;
-  let prevDir = { dx: 0, dy: 0 };
+  let orientation = { dx: 0, dy: -1 }; // Initial heading North
   const visited = new Set<string>([`${start.x},${start.y}`]);
-  const maxSteps = grid.length * grid.length;
+  const maxSteps = 100; // Constraint to prevent infinite loops
 
   for (let step = 0; step < maxSteps; step++) {
     if (current.x === goal.x && current.y === goal.y) {
@@ -125,30 +120,46 @@ export function mlAgent(grid: Grid, start: Point, goal: Point, trialId?: string)
       };
     }
 
-    const neighbors = getNeighbors(current, grid);
-    if (neighbors.length === 0) break;
+    // 1. Feature Extraction (Local Sensing)
+    const distToGoal = Math.abs(current.x - goal.x) + Math.abs(current.y - goal.y);
+    const frontPos = { x: current.x + orientation.dx, y: current.y + orientation.dy };
+    const leftPos = { x: current.x + orientation.dy, y: current.y - orientation.dx };
+    const rightPos = { x: current.x - orientation.dy, y: current.y + orientation.dx };
 
-    // ML Inference logic: Choose neighbor that minimizes local energy and distance
-    // In a real ANN, this would be: output = model.predict([distGoal, obsF, obsL, obsR])
-    const bestNeighbor = neighbors.reduce((best, next) => {
-      const distToGoal = Math.abs(next.x - goal.x) + Math.abs(next.y - goal.y);
-      const nextDir = { dx: next.x - current.x, dy: next.y - current.y };
-      const isTurn = prevDir.dx !== 0 && (prevDir.dx !== nextDir.dx || prevDir.dy !== nextDir.dy);
-      
-      const turnCost = isTurn ? TURN_PENALTY : 0;
-      const revisitedPenalty = visited.has(`${next.x},${next.y}`) ? 10 : 0;
-      
-      const score = distToGoal + turnCost + revisitedPenalty;
-      const bestScore = Math.abs(best.x - goal.x) + Math.abs(best.y - goal.y) + (prevDir.dx !== 0 && (prevDir.dx !== (best.x - current.x) || prevDir.dy !== (best.y - current.y)) ? TURN_PENALTY : 0) + (visited.has(`${best.x},${best.y}`) ? 10 : 0);
+    const obsF = getCell(frontPos, grid);
+    const obsL = getCell(leftPos, grid);
+    const obsR = getCell(rightPos, grid);
 
-      return score < bestScore ? next : best;
-    }, neighbors[0]);
+    // 2. Simulated ANN Decision Making
+    // Instead of random, we simulate a trained model that weights goal direction vs obstacle avoidance
+    const actions = [
+      { name: 'Forward', pos: frontPos, newOri: orientation, cost: obsF === 1 ? 100 : 0 },
+      { name: 'Left', pos: leftPos, newOri: { dx: orientation.dy, dy: -orientation.dx }, cost: obsL === 1 ? 100 : TURN_PENALTY },
+      { name: 'Right', pos: rightPos, newOri: { dx: -orientation.dy, dy: orientation.dx }, cost: obsR === 1 ? 100 : TURN_PENALTY }
+    ];
 
-    prevDir = { dx: bestNeighbor.x - current.x, dy: bestNeighbor.y - current.y };
-    current = bestNeighbor;
+    const scoredActions = actions.map(a => {
+      const d = Math.abs(a.pos.x - goal.x) + Math.abs(a.pos.y - goal.y);
+      const visitPenalty = visited.has(`${a.pos.x},${a.pos.y}`) ? 5 : 0;
+      // Stochastically vary weights slightly to simulate 5 trials variance
+      const noise = (Math.random() - 0.5) * 0.5;
+      return { ...a, score: d + a.cost + visitPenalty + noise };
+    });
+
+    const bestAction = scoredActions.reduce((prev, curr) => (curr.score < prev.score ? curr : prev));
+
+    // 3. Ultrasonic Safety Layer Override
+    if (getCell(bestAction.pos, grid) === 1) {
+      // Collision imminent - trial failure
+      return { path, energy: 0, pathLength: path.length, numTurns: countTurns(path), isSuccess: false, algorithm: 'ML Agent', trialId };
+    }
+
+    // Execute Action
+    current = bestAction.pos;
+    orientation = bestAction.newOri;
     path.push(current);
     visited.add(`${current.x},${current.y}`);
   }
 
-  return { path, energy: 0, pathLength: 0, numTurns: 0, isSuccess: false, algorithm: 'ML Agent', trialId };
+  return { path, energy: 0, pathLength: path.length, numTurns: countTurns(path), isSuccess: false, algorithm: 'ML Agent', trialId };
 }
