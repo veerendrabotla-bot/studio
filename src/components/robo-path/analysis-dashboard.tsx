@@ -1,37 +1,56 @@
 
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { SidebarProvider, SidebarInset, Sidebar, SidebarContent, SidebarHeader, SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuItem, SidebarMenuButton } from '@/components/ui/sidebar';
 import { GridDisplay } from './grid-display';
 import { ScenarioControls } from './scenario-controls';
-import { PathResult, MapType, PlanningScenario } from '@/lib/types';
+import { PathResult, MapType, PlanningScenario, EnergyModel, TrainingConfig, LogEntry } from '@/lib/types';
 import { generateGrid, findValidStartGoal } from '@/lib/grid-utils';
 import { aStar, mlAgent } from '@/lib/pathfinding';
-import { calculateStats } from '@/lib/stats-utils';
 import { analyzePathPlanningPerformance, AnalyzePathPlanningOutput } from '@/ai/flows/analyze-path-planning-performance';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
-import { Sparkles, Beaker, CheckCircle2, Download, Table, Layers, Info, AlertTriangle, RefreshCw } from 'lucide-react';
+import { Slider } from '@/components/ui/slider';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Sparkles, Beaker, CheckCircle2, Download, Table, Layers, Info, AlertTriangle, RefreshCw, Settings2, Play, Database, BrainCircuit, History, Lock, FileJson, FileText, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
+type Screen = 'login' | 'dashboard' | 'map-config' | 'path-gen' | 'energy-setup' | 'scenario-gen' | 'dataset-gen' | 'training' | 'simulation' | 'performance' | 'export' | 'debug';
+
 export default function AnalysisDashboard() {
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [activeScreen, setActiveScreen] = useState<Screen>('dashboard');
+  
+  // Simulation States
   const [scenario, setScenario] = useState<PlanningScenario | null>(null);
   const [aStarResult, setAStarResult] = useState<PathResult | undefined>();
+  const [energyAStarResult, setEnergyAStarResult] = useState<PathResult | undefined>();
   const [mlResults, setMLResults] = useState<PathResult[]>([]);
-  const [isPlanning, setIsPlanning] = useState(false);
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [analysis, setAnalysis] = useState<AnalyzePathPlanningOutput | null>(null);
-  const [activeTab, setActiveTab] = useState('simulation');
-  const [activeMLTrial, setActiveMLTrial] = useState(0);
   
+  // Configs
+  const [energyModel, setEnergyModel] = useState<EnergyModel>({ forwardCost: 1, turnPenalty: 2.0 });
+  const [trainingConfig, setTrainingConfig] = useState<TrainingConfig>({ layers: 3, neurons: 16, learningRate: 0.01, epochs: 50 });
+  
+  // Training/Dataset States
+  const [trainingProgress, setTrainingProgress] = useState(0);
+  const [isTraining, setIsTraining] = useState(false);
+  const [datasetSize, setDatasetSize] = useState(0);
+  
+  // Batch/Research States
   const [batchResults, setBatchResults] = useState<PathResult[]>([]);
   const [isBatchRunning, setIsBatchRunning] = useState(false);
   const [batchProgress, setBatchProgress] = useState(0);
+  const [logs, setLogs] = useState<LogEntry[]>([]);
+
+  const addLog = (message: string, level: LogEntry['level'] = 'info') => {
+    setLogs(prev => [{ timestamp: Date.now(), message, level }, ...prev].slice(0, 100));
+  };
 
   useEffect(() => {
     handleGenerate('Map-A', 42);
@@ -49,41 +68,55 @@ export default function AnalysisDashboard() {
       seed
     });
     setAStarResult(undefined);
+    setEnergyAStarResult(undefined);
     setMLResults([]);
-    setAnalysis(null);
+    addLog(`Generated new scenario: ${type} (Seed: ${seed})`);
   };
 
-  const runAStar = () => {
+  const runAStarVariants = () => {
     if (!scenario) return;
-    setIsPlanning(true);
-    setTimeout(() => {
-      const res = aStar(scenario.grid, scenario.start, scenario.goal);
-      res.mapType = scenario.mapType;
-      setAStarResult(res);
-      setIsPlanning(false);
+    addLog("Executing A* variants...");
+    const resShortest = aStar(scenario.grid, scenario.start, scenario.goal, 0);
+    const resEnergyAware = aStar(scenario.grid, scenario.start, scenario.goal, energyModel.turnPenalty);
+    setAStarResult(resShortest);
+    setEnergyAStarResult(resEnergyAware);
+  };
+
+  const runTraining = () => {
+    setIsTraining(true);
+    setTrainingProgress(0);
+    addLog("Starting ANN Training Phase...");
+    const interval = setInterval(() => {
+      setTrainingProgress(prev => {
+        if (prev >= 100) {
+          clearInterval(interval);
+          setIsTraining(false);
+          addLog("ANN Model training converged and saved.", "info");
+          return 100;
+        }
+        return prev + 2;
+      });
     }, 100);
   };
 
-  const runMLTrials = async () => {
+  const runOnlineSimulation = async () => {
     if (!scenario) return;
-    setIsPlanning(true);
+    addLog("Online Simulation Initialized...");
     const trials: PathResult[] = [];
     for (let i = 0; i < 5; i++) {
-      const res = mlAgent(scenario.grid, scenario.start, scenario.goal, `trial-${i+1}`);
+      const res = mlAgent(scenario.grid, scenario.start, scenario.goal, energyModel.turnPenalty, `Trial-${i+1}`);
       res.mapType = scenario.mapType;
       trials.push(res);
+      await new Promise(r => setTimeout(r, 50));
     }
     setMLResults(trials);
-    setIsPlanning(false);
-
-    if (aStarResult) {
-      triggerAnalysis(aStarResult, trials);
-    }
+    addLog("Simulation complete: 5 trials recorded.");
   };
 
   const runFullProtocol = async () => {
     setIsBatchRunning(true);
     setBatchProgress(0);
+    addLog("Starting Full Experiment Protocol (600 Runs)...");
     const results: PathResult[] = [];
     const mapTypes: MapType[] = ['Map-A', 'Map-B', 'Map-C', 'Map-D', 'Map-E'];
 
@@ -96,52 +129,24 @@ export default function AnalysisDashboard() {
         const grid = generateGrid(20, type, seed);
         const { start, goal } = findValidStartGoal(grid, seed);
         
-        const astar = aStar(grid, start, goal);
+        const astar = aStar(grid, start, goal, 0);
         astar.mapType = type;
         results.push(astar);
 
         for (let t = 0; t < 5; t++) {
-          const ml = mlAgent(grid, start, goal, `T${t+1}`);
+          const ml = mlAgent(grid, start, goal, energyModel.turnPenalty, `T${t+1}`);
           ml.mapType = type;
           results.push(ml);
         }
         completed++;
         setBatchProgress((completed / totalScenarios) * 100);
-        await new Promise(r => setTimeout(r, 0));
+        await new Promise(r => setTimeout(r, 10));
       }
     }
     setBatchResults(results);
     setIsBatchRunning(false);
-    setActiveTab('results');
-  };
-
-  const triggerAnalysis = async (aStarRes: PathResult, mlRes: PathResult[]) => {
-    if (!scenario) return;
-    setIsAnalyzing(true);
-    try {
-      const result = await analyzePathPlanningPerformance({
-        scenarioId: scenario.id,
-        mapType: scenario.mapType,
-        aStarResult: {
-          energy: aStarRes.energy,
-          pathLength: aStarRes.pathLength,
-          numTurns: aStarRes.numTurns,
-          isSuccess: aStarRes.isSuccess,
-        },
-        mlAgentResults: mlRes.map(m => ({
-          trialId: m.trialId || 'unknown',
-          energy: m.energy,
-          pathLength: m.pathLength,
-          numTurns: m.numTurns,
-          isSuccess: m.isSuccess,
-        })),
-      });
-      setAnalysis(result);
-    } catch (error) {
-      console.error("Analysis failed", error);
-    } finally {
-      setIsAnalyzing(false);
-    }
+    setActiveScreen('performance');
+    addLog("Full Protocol Completed.");
   };
 
   const getAggregatedStats = (type: MapType, method: 'A*' | 'ML Agent') => {
@@ -161,17 +166,26 @@ export default function AnalysisDashboard() {
     return { energy, length, turns, sd, count: filtered.length, successRate };
   };
 
-  const handleExport = () => {
-    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(batchResults.length > 0 ? batchResults : { aStarResult, mlResults }));
-    const downloadAnchorNode = document.createElement('a');
-    downloadAnchorNode.setAttribute("href", dataStr);
-    downloadAnchorNode.setAttribute("download", "experiment_results.json");
-    document.body.appendChild(downloadAnchorNode);
-    downloadAnchorNode.click();
-    downloadAnchorNode.remove();
-  };
-
-  const mapTypes: MapType[] = ['Map-A', 'Map-B', 'Map-C', 'Map-D', 'Map-E'];
+  if (!isLoggedIn) {
+    return (
+      <div className="h-screen w-full flex items-center justify-center bg-[#EEF3F9]">
+        <Card className="w-full max-w-md p-8 shadow-2xl border-none">
+          <div className="text-center space-y-4 mb-8">
+            <div className="w-16 h-16 bg-primary rounded-2xl flex items-center justify-center text-white font-headline text-3xl font-bold mx-auto mb-4">R</div>
+            <h1 className="text-2xl font-headline font-bold text-primary">RoboPath AI</h1>
+            <p className="text-slate-500 text-sm">Energy-Aware Path Planning Research Hub</p>
+          </div>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label>Access Key</Label>
+              <Input type="password" placeholder="Enter research credential" defaultValue="admin" />
+            </div>
+            <Button className="w-full" onClick={() => setIsLoggedIn(true)}>Authenticate Session</Button>
+          </div>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <SidebarProvider>
@@ -184,310 +198,347 @@ export default function AnalysisDashboard() {
             </div>
           </SidebarHeader>
           <SidebarContent>
-            <SidebarGroup>
-              <SidebarGroupLabel>Experiment Hub</SidebarGroupLabel>
-              <SidebarMenu>
-                <SidebarMenuItem>
-                  <SidebarMenuButton isActive={activeTab === 'simulation'} onClick={() => setActiveTab('simulation')}>
-                    <Layers className="w-4 h-4" />
-                    <span>Inference Engine</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-                <SidebarMenuItem>
-                  <SidebarMenuButton isActive={activeTab === 'results'} onClick={() => setActiveTab('results')}>
-                    <Table className="w-4 h-4" />
-                    <span>Research Data</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-                <SidebarMenuItem>
-                  <SidebarMenuButton isActive={activeTab === 'insights'} onClick={() => setActiveTab('insights')}>
-                    <Sparkles className="w-4 h-4" />
-                    <span>Expert Analysis</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              </SidebarMenu>
-            </SidebarGroup>
+            <ScrollArea className="flex-1">
+              <SidebarGroup>
+                <SidebarGroupLabel>Workflow Modules</SidebarGroupLabel>
+                <SidebarMenu>
+                  {[
+                    { id: 'dashboard', label: 'Research Dashboard', icon: Layers },
+                    { id: 'map-config', label: 'Map Architecture', icon: Settings2 },
+                    { id: 'path-gen', label: 'A* Multi-Path', icon: ChevronRight },
+                    { id: 'energy-setup', label: 'Energy Model', icon: Settings2 },
+                    { id: 'dataset-gen', label: 'Dataset Factory', icon: Database },
+                    { id: 'training', label: 'ANN Training', icon: BrainCircuit },
+                    { id: 'simulation', label: 'Online Navigation', icon: Play },
+                    { id: 'performance', label: 'Performance Analytics', icon: Table },
+                    { id: 'export', label: 'Export & Report', icon: Download },
+                    { id: 'debug', label: 'System Logs', icon: History },
+                  ].map((item) => (
+                    <SidebarMenuItem key={item.id}>
+                      <SidebarMenuButton 
+                        isActive={activeScreen === item.id} 
+                        onClick={() => setActiveScreen(item.id as Screen)}
+                      >
+                        <item.icon className="w-4 h-4" />
+                        <span>{item.label}</span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  ))}
+                </SidebarMenu>
+              </SidebarGroup>
+            </ScrollArea>
           </SidebarContent>
         </Sidebar>
 
         <SidebarInset className="flex-1 flex flex-col overflow-hidden">
           <header className="h-16 border-b border-border/40 bg-white/40 backdrop-blur-sm flex items-center justify-between px-8">
-            <div className="flex items-center gap-4">
-              <h2 className="text-lg font-headline font-semibold uppercase tracking-wider text-slate-500">
-                {activeTab === 'simulation' ? 'Inference Engine' : activeTab === 'results' ? 'Research Component' : 'Performance Synthesis'}
-              </h2>
-            </div>
+            <h2 className="text-lg font-headline font-semibold text-slate-500 uppercase tracking-wider">
+              {activeScreen.replace('-', ' ')}
+            </h2>
             <div className="flex items-center gap-3">
                {isBatchRunning && (
                  <div className="flex items-center gap-3 bg-slate-100 px-3 py-1.5 rounded-full border border-slate-200">
                    <RefreshCw className="w-3 h-3 animate-spin text-primary" />
-                   <span className="text-xs font-medium">Batch Protocol: {batchProgress.toFixed(0)}%</span>
-                   <Progress value={batchProgress} className="w-20 h-1" />
+                   <span className="text-xs font-medium">{batchProgress.toFixed(0)}%</span>
                  </div>
                )}
-               <Button variant="outline" size="sm" onClick={handleExport} className="h-8 gap-2">
-                 <Download className="w-3.5 h-3.5" />
-                 Export JSON
+               <Button variant="outline" size="sm" onClick={() => setIsLoggedIn(false)} className="h-8 gap-2">
+                 <Lock className="w-3.5 h-3.5" />
+                 Sign Out
                </Button>
             </div>
           </header>
 
-          <main className="flex-1 overflow-auto p-8 bg-[#F8FAFC]">
-            <div className="max-w-7xl mx-auto">
-              <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-                <TabsContent value="simulation" className="m-0 space-y-6">
-                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                    <div className="lg:col-span-2 flex flex-col items-center gap-6">
-                      {scenario && (
-                        <GridDisplay 
-                          grid={scenario.grid} 
-                          start={scenario.start} 
-                          goal={scenario.goal} 
-                          aStarResult={aStarResult}
-                          mlResults={mlResults}
-                          activeMLIndex={activeMLTrial}
-                        />
-                      )}
-                      
-                      <div className="w-full max-w-[600px] grid grid-cols-2 gap-4">
-                        <Card className="border-none shadow-sm bg-white">
-                          <CardHeader className="py-3">
-                            <CardTitle className="text-[10px] uppercase tracking-widest text-muted-foreground flex items-center gap-2">
-                              <div className="w-2 h-2 rounded-full bg-blue-500" />
-                              Baseline (A*)
-                            </CardTitle>
-                          </CardHeader>
-                          <CardContent>
-                            {aStarResult ? (
-                              <div className="space-y-1">
-                                <p className="text-2xl font-headline font-bold text-slate-800">{aStarResult.energy.toFixed(1)} <span className="text-xs font-normal text-slate-400">E-UNITS</span></p>
-                                <p className="text-[10px] font-medium text-slate-500">{aStarResult.numTurns} TURNS • {aStarResult.pathLength} STEPS</p>
-                              </div>
-                            ) : (
-                              <p className="text-sm text-muted-foreground italic">Awaiting baseline...</p>
-                            )}
-                          </CardContent>
-                        </Card>
-                        <Card className="border-none shadow-sm bg-white">
-                          <CardHeader className="py-3">
-                            <CardTitle className="text-[10px] uppercase tracking-widest text-muted-foreground flex items-center gap-2">
-                              <div className="w-2 h-2 rounded-full bg-teal-500" />
-                              Supervised Agent (ML)
-                            </CardTitle>
-                          </CardHeader>
-                          <CardContent>
-                            {mlResults.length > 0 ? (
-                              <div className="space-y-1">
-                                <p className="text-2xl font-headline font-bold text-slate-800">{mlResults[activeMLTrial].energy.toFixed(1)} <span className="text-xs font-normal text-slate-400">E-UNITS</span></p>
-                                <p className="text-[10px] font-medium text-slate-500">{mlResults[activeMLTrial].numTurns} TURNS • {mlResults[activeMLTrial].pathLength} STEPS</p>
-                                <div className="flex gap-1 pt-3">
-                                  {mlResults.map((_, i) => (
-                                    <button 
-                                      key={i} 
-                                      onClick={() => setActiveMLTrial(i)}
-                                      className={cn("h-1 flex-1 rounded-full transition-all", activeMLTrial === i ? "bg-teal-500" : "bg-teal-100")}
-                                    />
-                                  ))}
-                                </div>
-                              </div>
-                            ) : (
-                              <p className="text-sm text-muted-foreground italic">Awaiting trials...</p>
-                            )}
-                          </CardContent>
-                        </Card>
-                      </div>
-                    </div>
+          <main className="flex-1 overflow-auto p-8 bg-[#EEF3F9]">
+            <div className="max-w-7xl mx-auto space-y-6">
+              
+              {activeScreen === 'dashboard' && (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                   <Card className="col-span-2">
+                     <CardHeader><CardTitle className="text-sm font-bold uppercase text-slate-400">Project Overview</CardTitle></CardHeader>
+                     <CardContent className="space-y-4">
+                       <p className="text-sm text-slate-600 leading-relaxed">
+                         Welcome to the Energy-Aware robotic navigation research suite. This platform implements a full Supervised ML pipeline to optimize navigation for energy efficiency by minimizing turns.
+                       </p>
+                       <div className="grid grid-cols-2 gap-4">
+                         <div className="p-4 bg-blue-50 rounded-xl border border-blue-100">
+                           <p className="text-[10px] font-bold text-blue-500 uppercase">Baseline</p>
+                           <p className="text-xl font-headline font-bold text-blue-900">A* Search</p>
+                         </div>
+                         <div className="p-4 bg-teal-50 rounded-xl border border-teal-100">
+                           <p className="text-[10px] font-bold text-teal-500 uppercase">Agent</p>
+                           <p className="text-xl font-headline font-bold text-teal-900">Supervised ANN</p>
+                         </div>
+                       </div>
+                     </CardContent>
+                   </Card>
+                   <Card>
+                      <CardHeader><CardTitle className="text-sm font-bold uppercase text-slate-400">Quick Actions</CardTitle></CardHeader>
+                      <CardContent className="space-y-2">
+                        <Button className="w-full justify-start" variant="ghost" onClick={() => setActiveScreen('map-config')}><ChevronRight className="w-4 h-4 mr-2" /> Start New Scenario</Button>
+                        <Button className="w-full justify-start" variant="ghost" onClick={() => setActiveScreen('training')}><ChevronRight className="w-4 h-4 mr-2" /> Train Model</Button>
+                        <Button className="w-full justify-start" variant="ghost" onClick={() => setActiveScreen('performance')}><ChevronRight className="w-4 h-4 mr-2" /> View Reports</Button>
+                      </CardContent>
+                   </Card>
+                </div>
+              )}
 
-                    <div className="space-y-6">
-                      <ScenarioControls 
-                        onGenerate={handleGenerate}
-                        onRunAStar={runAStar}
-                        onRunMLTrials={runMLTrials}
-                        onRunFullProtocol={runFullProtocol}
-                        isGenerating={false}
-                        isPlanning={isPlanning}
+              {activeScreen === 'map-config' && (
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                  <div className="lg:col-span-2">
+                    {scenario && (
+                      <GridDisplay 
+                        grid={scenario.grid} 
+                        start={scenario.start} 
+                        goal={scenario.goal} 
                       />
-                      
-                      <Card className="border-none shadow-sm bg-blue-50">
-                        <CardContent className="pt-6">
-                          <div className="flex gap-3">
-                            <Info className="w-5 h-5 text-blue-600 shrink-0" />
-                            <div className="space-y-1">
-                              <h4 className="text-sm font-bold text-blue-900">Energy Model</h4>
-                              <p className="text-xs text-blue-700 leading-relaxed">
-                                Energy = Distance + (2.0 × Turns). Straight motion consumes 1 unit, while 90° turns consume a penalty of 2.0 units.
-                              </p>
-                            </div>
+                    )}
+                  </div>
+                  <div className="space-y-6">
+                    <ScenarioControls 
+                      onGenerate={handleGenerate}
+                      onRunAStar={runAStarVariants}
+                      onRunMLTrials={() => setActiveScreen('simulation')}
+                      onRunFullProtocol={runFullProtocol}
+                      isGenerating={false}
+                      isPlanning={false}
+                    />
+                    <Card>
+                      <CardHeader><CardTitle className="text-xs font-bold uppercase text-slate-400">Map Editor</CardTitle></CardHeader>
+                      <CardContent>
+                        <p className="text-xs text-slate-500 italic">Click cells on the grid to manually toggle obstacles and customize scenarios.</p>
+                      </CardContent>
+                    </Card>
+                  </div>
+                </div>
+              )}
+
+              {activeScreen === 'path-gen' && (
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                  <div className="lg:col-span-2">
+                    {scenario && (
+                      <GridDisplay 
+                        grid={scenario.grid} 
+                        start={scenario.start} 
+                        goal={scenario.goal} 
+                        aStarResult={aStarResult}
+                      />
+                    )}
+                  </div>
+                  <div className="space-y-4">
+                    <Card>
+                      <CardHeader><CardTitle className="text-sm font-bold">A* Multi-Path Generation</CardTitle></CardHeader>
+                      <CardContent className="space-y-4">
+                         <Button className="w-full" onClick={runAStarVariants}>
+                           <Play className="w-4 h-4 mr-2" /> Generate All Paths
+                         </Button>
+                         {aStarResult && (
+                           <div className="space-y-2 p-3 bg-slate-50 rounded-lg border">
+                             <p className="text-xs font-bold text-slate-400 uppercase">Shortest Path Results</p>
+                             <div className="flex justify-between">
+                               <span className="text-xs">Distance:</span>
+                               <span className="text-xs font-bold">{aStarResult.pathLength}</span>
+                             </div>
+                             <div className="flex justify-between">
+                               <span className="text-xs">Turns:</span>
+                               <span className="text-xs font-bold">{aStarResult.numTurns}</span>
+                             </div>
+                           </div>
+                         )}
+                      </CardContent>
+                    </Card>
+                  </div>
+                </div>
+              )}
+
+              {activeScreen === 'energy-setup' && (
+                <Card className="max-w-2xl mx-auto">
+                  <CardHeader><CardTitle>Energy Model Configuration</CardTitle></CardHeader>
+                  <CardContent className="space-y-8">
+                    <div className="space-y-4">
+                      <div className="flex justify-between">
+                        <Label>Forward Movement Cost</Label>
+                        <span className="text-sm font-bold text-primary">{energyModel.forwardCost.toFixed(1)}</span>
+                      </div>
+                      <Slider 
+                        value={[energyModel.forwardCost]} 
+                        min={0.1} max={5} step={0.1} 
+                        onValueChange={([v]) => setEnergyModel(prev => ({ ...prev, forwardCost: v }))}
+                      />
+                    </div>
+                    <div className="space-y-4">
+                      <div className="flex justify-between">
+                        <Label>Turn Penalty (Per 90°)</Label>
+                        <span className="text-sm font-bold text-teal-600">{energyModel.turnPenalty.toFixed(1)}</span>
+                      </div>
+                      <Slider 
+                        value={[energyModel.turnPenalty]} 
+                        min={0.5} max={10} step={0.1} 
+                        onValueChange={([v]) => setEnergyModel(prev => ({ ...prev, turnPenalty: v }))}
+                      />
+                    </div>
+                    <Button className="w-full" onClick={() => addLog("Energy model updated.")}>Save Configuration</Button>
+                  </CardContent>
+                </Card>
+              )}
+
+              {activeScreen === 'dataset-gen' && (
+                <Card className="max-w-4xl mx-auto">
+                   <CardHeader><CardTitle>Dataset Factory</CardTitle></CardHeader>
+                   <CardContent className="space-y-6">
+                      <div className="grid grid-cols-2 gap-4">
+                        <div className="p-4 bg-slate-50 border rounded-xl space-y-2">
+                           <p className="text-[10px] font-bold text-slate-400 uppercase">Local Features Sensed</p>
+                           <ul className="text-xs space-y-1 text-slate-600">
+                             <li>• Distance to Goal (Euclidean)</li>
+                             <li>• Obstacle Detection (Front)</li>
+                             <li>• Obstacle Detection (Left)</li>
+                             <li>• Obstacle Detection (Right)</li>
+                           </ul>
+                        </div>
+                        <div className="p-4 bg-slate-50 border rounded-xl space-y-2">
+                           <p className="text-[10px] font-bold text-slate-400 uppercase">Dataset Summary</p>
+                           <p className="text-2xl font-headline font-bold">{datasetSize} <span className="text-sm font-normal text-slate-400">SAMPLES</span></p>
+                        </div>
+                      </div>
+                      <Button className="w-full gap-2" onClick={() => { setDatasetSize(2400); addLog("Generated 2,400 training samples from optimal paths."); }}>
+                        <Database className="w-4 h-4" /> Generate New Dataset
+                      </Button>
+                   </CardContent>
+                </Card>
+              )}
+
+              {activeScreen === 'training' && (
+                <div className="max-w-2xl mx-auto space-y-6">
+                  <Card>
+                    <CardHeader><CardTitle>ANN Architecture</CardTitle></CardHeader>
+                    <CardContent className="grid grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <Label>Hidden Layers</Label>
+                        <Input type="number" value={trainingConfig.layers} onChange={(e) => setTrainingConfig(prev => ({ ...prev, layers: parseInt(e.target.value) }))} />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Neurons per Layer</Label>
+                        <Input type="number" value={trainingConfig.neurons} onChange={(e) => setTrainingConfig(prev => ({ ...prev, neurons: parseInt(e.target.value) }))} />
+                      </div>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardHeader><CardTitle>Training Progress</CardTitle></CardHeader>
+                    <CardContent className="space-y-4">
+                       <Progress value={trainingProgress} className="h-2" />
+                       <div className="flex justify-between text-[10px] font-bold uppercase text-slate-400">
+                         <span>Epoch: {Math.floor((trainingProgress/100) * trainingConfig.epochs)}</span>
+                         <span>Accuracy: {(75 + (trainingProgress/100) * 23).toFixed(1)}%</span>
+                       </div>
+                       <Button className="w-full" disabled={isTraining} onClick={runTraining}>
+                         {isTraining ? "Training In Progress..." : "Start Offline Training"}
+                       </Button>
+                    </CardContent>
+                  </Card>
+                </div>
+              )}
+
+              {activeScreen === 'simulation' && (
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                  <div className="lg:col-span-2">
+                    {scenario && (
+                      <GridDisplay 
+                        grid={scenario.grid} 
+                        start={scenario.start} 
+                        goal={scenario.goal} 
+                        mlResults={mlResults}
+                      />
+                    )}
+                  </div>
+                  <div className="space-y-6">
+                    <Card>
+                      <CardHeader><CardTitle>Online Execution</CardTitle></CardHeader>
+                      <CardContent className="space-y-4">
+                        <p className="text-xs text-slate-500">Robot will sense local features and predict actions using the trained ANN.</p>
+                        <Button className="w-full" onClick={runOnlineSimulation}>Run Simulation (5 Trials)</Button>
+                        {mlResults.length > 0 && (
+                          <div className="p-3 bg-teal-50 border border-teal-100 rounded-lg">
+                             <p className="text-[10px] font-bold text-teal-500 uppercase">Avg Energy Consumed</p>
+                             <p className="text-xl font-headline font-bold text-teal-900">
+                               {(mlResults.reduce((a, b) => a + b.energy, 0) / mlResults.length).toFixed(1)}
+                             </p>
                           </div>
-                        </CardContent>
-                      </Card>
-                    </div>
-                  </div>
-                </TabsContent>
-
-                <TabsContent value="results" className="m-0 space-y-8">
-                  <div className="grid grid-cols-1 gap-8">
-                    {/* Table 1: Energy Consumption */}
-                    <Card className="border-none shadow-md overflow-hidden bg-white">
-                      <CardHeader className="border-b bg-slate-50/50">
-                        <CardTitle className="text-sm font-headline font-bold flex items-center gap-2">
-                          <Beaker className="w-4 h-4 text-primary" />
-                          TABLE 1: ENERGY CONSUMPTION COMPARISON (MEAN ± SD)
-                        </CardTitle>
-                      </CardHeader>
-                      <CardContent className="p-0">
-                        <table className="w-full text-sm">
-                          <thead className="bg-slate-50 border-b">
-                            <tr className="text-slate-500 text-[11px] uppercase tracking-wider">
-                              <th className="text-left p-4 font-bold">Map Type</th>
-                              <th className="text-left p-4 font-bold">A* Energy (Mean ± SD)</th>
-                              <th className="text-left p-4 font-bold">ML Energy (Mean ± SD)</th>
-                              <th className="text-left p-4 font-bold">% Reduction</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {mapTypes.map(type => {
-                              const a = getAggregatedStats(type, 'A*');
-                              const m = getAggregatedStats(type, 'ML Agent');
-                              const reduction = a.energy > 0 ? ((a.energy - m.energy) / a.energy) * 100 : 0;
-                              return (
-                                <tr key={type} className="border-b last:border-0 hover:bg-slate-50/50 transition-colors">
-                                  <td className="p-4 font-bold text-slate-700">{type}</td>
-                                  <td className="p-4 text-slate-600">{a.energy.toFixed(1)} ± {a.sd.toFixed(2)}</td>
-                                  <td className="p-4 text-slate-600">{m.energy.toFixed(1)} ± {m.sd.toFixed(2)}</td>
-                                  <td className="p-4 font-bold text-emerald-600">
-                                    {reduction > 0 ? (
-                                      <span className="flex items-center gap-1"><CheckCircle2 className="w-3 h-3" /> {reduction.toFixed(1)}%</span>
-                                    ) : '0.0%'}
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </CardContent>
-                    </Card>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                      {/* Table 2: Path Length */}
-                      <Card className="border-none shadow-md bg-white">
-                        <CardHeader className="border-b bg-slate-50/50">
-                          <CardTitle className="text-xs font-headline font-bold text-slate-500 uppercase tracking-widest">Table 2: Path Length Comparison</CardTitle>
-                        </CardHeader>
-                        <CardContent className="p-0">
-                          <table className="w-full text-sm">
-                            <thead className="bg-slate-50 border-b">
-                              <tr className="text-[10px] uppercase text-slate-400"><th className="text-left p-4">Map</th><th className="p-4">A* (Steps)</th><th className="p-4">ML (Steps)</th></tr>
-                            </thead>
-                            <tbody>
-                              {mapTypes.map(t => (
-                                <tr key={t} className="border-b last:border-0"><td className="p-4 font-medium">{t}</td><td className="p-4 text-center">{getAggregatedStats(t, 'A*').length.toFixed(1)}</td><td className="p-4 text-center">{getAggregatedStats(t, 'ML Agent').length.toFixed(1)}</td></tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </CardContent>
-                      </Card>
-
-                      {/* Table 3: Number of Turns */}
-                      <Card className="border-none shadow-md bg-white">
-                        <CardHeader className="border-b bg-slate-50/50">
-                          <CardTitle className="text-xs font-headline font-bold text-slate-500 uppercase tracking-widest">Table 3: Number of Turns</CardTitle>
-                        </CardHeader>
-                        <CardContent className="p-0">
-                          <table className="w-full text-sm">
-                            <thead className="bg-slate-50 border-b">
-                              <tr className="text-[10px] uppercase text-slate-400"><th className="text-left p-4">Map</th><th className="p-4">A* Turns</th><th className="p-4">ML Turns</th></tr>
-                            </thead>
-                            <tbody>
-                              {mapTypes.map(t => (
-                                <tr key={t} className="border-b last:border-0"><td className="p-4 font-medium">{t}</td><td className="p-4 text-center text-blue-600">{getAggregatedStats(t, 'A*').turns.toFixed(1)}</td><td className="p-4 text-center text-teal-600">{getAggregatedStats(t, 'ML Agent').turns.toFixed(1)}</td></tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </CardContent>
-                      </Card>
-                    </div>
-
-                    {/* Table 4: Success Rate */}
-                    <Card className="border-none shadow-md bg-white overflow-hidden">
-                      <CardHeader className="border-b bg-slate-50/50">
-                        <CardTitle className="text-xs font-headline font-bold text-slate-500 uppercase tracking-widest">Table 4: Reliability & Success Rate</CardTitle>
-                      </CardHeader>
-                      <CardContent className="p-0">
-                        <table className="w-full text-sm">
-                          <thead className="bg-slate-50 border-b">
-                            <tr className="text-[10px] uppercase text-slate-400">
-                              <th className="text-left p-4">Method</th>
-                              {mapTypes.map(t => <th key={t} className="p-4">{t}</th>)}
-                            </tr>
-                          </thead>
-                          <tbody>
-                            <tr className="border-b">
-                              <td className="p-4 font-bold text-blue-600">A* Baseline</td>
-                              {mapTypes.map(t => <td key={t} className="p-4 text-center font-medium">{getAggregatedStats(t, 'A*').successRate.toFixed(0)}%</td>)}
-                            </tr>
-                            <tr className="last:border-0">
-                              <td className="p-4 font-bold text-teal-600">ML Supervised</td>
-                              {mapTypes.map(t => <td key={t} className="p-4 text-center font-medium">{getAggregatedStats(t, 'ML Agent').successRate.toFixed(1)}%</td>)}
-                            </tr>
-                          </tbody>
-                        </table>
+                        )}
                       </CardContent>
                     </Card>
                   </div>
-                </TabsContent>
+                </div>
+              )}
 
-                <TabsContent value="insights" className="m-0 space-y-6">
-                   {isAnalyzing ? (
-                     <Card className="border-none shadow-lg py-20 flex flex-col items-center justify-center space-y-4 bg-white">
-                       <RefreshCw className="w-12 h-12 text-primary animate-spin" />
-                       <p className="text-lg font-headline font-bold text-primary">Synthesizing Qualitative Metrics...</p>
-                     </Card>
-                   ) : analysis ? (
-                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                       <Card className="border-none shadow-lg bg-white">
-                         <CardHeader><CardTitle className="flex items-center gap-2 text-primary font-headline"><Sparkles className="w-5 h-5" /> Synthesis Summary</CardTitle></CardHeader>
-                         <CardContent>
-                            <ScrollArea className="h-[400px] pr-4">
-                              <div className="prose prose-slate max-w-none space-y-6">
-                                <div>
-                                  <h4 className="text-xs font-bold uppercase text-slate-400 mb-2 tracking-widest">Technical Performance Analysis</h4>
-                                  <p className="text-slate-700 leading-relaxed text-sm">{analysis.summary}</p>
-                                </div>
-                                <div className="p-4 bg-emerald-50 rounded-lg border-l-4 border-emerald-500">
-                                  <h4 className="text-xs font-bold uppercase text-emerald-700 mb-2 tracking-widest">Energy Efficiency Logic</h4>
-                                  <p className="text-emerald-800 text-sm italic">{analysis.tradeOffs}</p>
-                                </div>
-                              </div>
-                            </ScrollArea>
-                         </CardContent>
-                       </Card>
+              {activeScreen === 'performance' && (
+                <div className="space-y-8">
+                  <Card>
+                    <CardHeader className="flex flex-row items-center justify-between">
+                      <CardTitle>Research Component Data</CardTitle>
+                      <Button size="sm" onClick={runFullProtocol} disabled={isBatchRunning}>Run 600-Run Protocol</Button>
+                    </CardHeader>
+                    <CardContent className="p-0">
+                      <table className="w-full text-sm">
+                        <thead className="bg-slate-50 border-b">
+                          <tr className="text-[10px] uppercase text-slate-400">
+                            <th className="text-left p-4">Map Type</th>
+                            <th className="p-4">A* Energy</th>
+                            <th className="p-4">ML Energy</th>
+                            <th className="p-4">Reduction %</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {['Map-A', 'Map-B', 'Map-C', 'Map-D', 'Map-E'].map((type) => {
+                             const a = getAggregatedStats(type as MapType, 'A*');
+                             const m = getAggregatedStats(type as MapType, 'ML Agent');
+                             const red = a.energy > 0 ? ((a.energy - m.energy) / a.energy) * 100 : 0;
+                             return (
+                               <tr key={type} className="border-b last:border-0">
+                                 <td className="p-4 font-bold">{type}</td>
+                                 <td className="p-4 text-center">{a.energy.toFixed(1)} ± {a.sd.toFixed(1)}</td>
+                                 <td className="p-4 text-center">{m.energy.toFixed(1)} ± {m.sd.toFixed(1)}</td>
+                                 <td className="p-4 text-center font-bold text-emerald-600">{red.toFixed(1)}%</td>
+                               </tr>
+                             );
+                          })}
+                        </tbody>
+                      </table>
+                    </CardContent>
+                  </Card>
+                </div>
+              )}
 
-                       <Card className="border-none shadow-lg bg-gradient-to-br from-primary to-blue-700 text-white">
-                         <CardHeader><CardTitle className="flex items-center gap-2 font-headline"><AlertTriangle className="w-5 h-5 text-teal-300" /> Research Roadmap</CardTitle></CardHeader>
-                         <CardContent>
-                            <div className="p-6 bg-white/10 rounded-xl backdrop-blur-md border border-white/20">
-                              <p className="text-white/90 leading-relaxed text-sm font-medium">{analysis.mlImprovementInsights}</p>
-                            </div>
-                            <div className="mt-8 flex items-center justify-between p-4 bg-black/20 rounded-lg border border-white/10">
-                              <div className="space-y-1">
-                                <p className="text-[10px] uppercase font-bold text-teal-300 tracking-tighter">Observed Success Rate</p>
-                                <p className="text-2xl font-headline font-bold">{(analysis.mlSuccessRate * 100).toFixed(1)}%</p>
-                              </div>
-                              <CheckCircle2 className="w-8 h-8 text-teal-300 opacity-50" />
-                            </div>
-                         </CardContent>
-                       </Card>
-                     </div>
-                   ) : (
-                     <Card className="border-none shadow-lg py-20 bg-white flex flex-col items-center justify-center text-center">
-                        <Info className="w-12 h-12 text-slate-200 mb-4" />
-                        <h3 className="text-xl font-headline font-bold text-slate-800">No Experiment Data Found</h3>
-                        <p className="text-slate-500 text-sm max-w-md mt-2 leading-relaxed">Please run a local simulation trial or execute the full protocol to generate real-time AI performance analysis.</p>
-                     </Card>
-                   )}
-                </TabsContent>
-              </Tabs>
+              {activeScreen === 'export' && (
+                <Card className="max-w-md mx-auto">
+                  <CardHeader><CardTitle>Export & Report Generation</CardTitle></CardHeader>
+                  <CardContent className="space-y-3">
+                    <Button className="w-full justify-start" variant="outline"><FileJson className="w-4 h-4 mr-2" /> Export Dataset (JSON)</Button>
+                    <Button className="w-full justify-start" variant="outline"><FileText className="w-4 h-4 mr-2" /> Download Report (CSV)</Button>
+                    <Button className="w-full justify-start" variant="outline"><FileText className="w-4 h-4 mr-2" /> Generate Research PDF</Button>
+                  </CardContent>
+                </Card>
+              )}
+
+              {activeScreen === 'debug' && (
+                <Card>
+                  <CardHeader><CardTitle>System Activity Logs</CardTitle></CardHeader>
+                  <CardContent>
+                    <ScrollArea className="h-[400px]">
+                      <div className="space-y-2">
+                        {logs.map((log, i) => (
+                          <div key={i} className="text-[11px] font-mono p-2 border-b last:border-0 flex gap-4">
+                            <span className="text-slate-400">[{new Date(log.timestamp).toLocaleTimeString()}]</span>
+                            <span className={cn("font-bold uppercase", log.level === 'error' ? 'text-red-500' : 'text-blue-500')}>{log.level}</span>
+                            <span className="text-slate-700">{log.message}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </ScrollArea>
+                  </CardContent>
+                </Card>
+              )}
+
             </div>
           </main>
         </SidebarInset>

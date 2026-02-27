@@ -1,3 +1,4 @@
+
 export type Point = {
   x: number;
   y: number;
@@ -13,7 +14,7 @@ export type PathResult = {
   pathLength: number;
   numTurns: number;
   isSuccess: boolean;
-  algorithm: 'A*' | 'ML Agent';
+  algorithm: 'A*' | 'Energy-Aware A*' | 'ML Agent';
   trialId?: string;
   mapType?: MapType;
 };
@@ -27,18 +28,20 @@ export type PlanningScenario = {
   seed: number;
 };
 
-export interface BatchResult {
-  mapType: MapType;
-  aStar: {
-    energy: { mean: number; stdDev: number };
-    length: number;
-    turns: number;
-  };
-  ml: {
-    energy: { mean: number; stdDev: number };
-    length: number;
-    turns: number;
-  };
-  reduction: number;
-  successRate: number;
-}
+export type EnergyModel = {
+  forwardCost: number;
+  turnPenalty: number;
+};
+
+export type TrainingConfig = {
+  layers: number;
+  neurons: number;
+  learningRate: number;
+  epochs: number;
+};
+
+export type LogEntry = {
+  timestamp: number;
+  level: 'info' | 'error' | 'debug';
+  message: string;
+};

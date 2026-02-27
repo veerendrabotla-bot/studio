@@ -1,13 +1,14 @@
+
 import { Grid, Point, PathResult } from './types';
 
-const TURN_PENALTY = 2.0; // Per professor's energy model requirement
+const DEFAULT_TURN_PENALTY = 2.0;
 
 function getCell(p: Point, grid: Grid): number {
   if (p.x < 0 || p.x >= grid.length || p.y < 0 || p.y >= grid[0].length) return 1; // Wall
   return grid[p.y][p.x];
 }
 
-export function calculateEnergy(path: Point[]): number {
+export function calculateEnergy(path: Point[], turnPenalty: number = DEFAULT_TURN_PENALTY): number {
   if (path.length < 2) return 0;
   const distance = path.length - 1;
   let turns = 0;
@@ -23,7 +24,7 @@ export function calculateEnergy(path: Point[]): number {
     prevDir = currDir;
   }
   
-  return distance + (TURN_PENALTY * turns);
+  return distance + (turnPenalty * turns);
 }
 
 export function countTurns(path: Point[]): number {
@@ -42,7 +43,10 @@ export function countTurns(path: Point[]): number {
   return turns;
 }
 
-export function aStar(grid: Grid, start: Point, goal: Point): PathResult {
+/**
+ * Standard A* (Shortest Path)
+ */
+export function aStar(grid: Grid, start: Point, goal: Point, turnPenalty: number = 0): PathResult {
   const openSet = [start];
   const cameFrom = new Map<string, Point>();
   const gScore = new Map<string, number>();
@@ -67,11 +71,11 @@ export function aStar(grid: Grid, start: Point, goal: Point): PathResult {
       }
       return {
         path,
-        energy: calculateEnergy(path),
+        energy: calculateEnergy(path, turnPenalty || DEFAULT_TURN_PENALTY),
         pathLength: path.length,
         numTurns: countTurns(path),
         isSuccess: true,
-        algorithm: 'A*',
+        algorithm: turnPenalty > 0 ? 'Energy-Aware A*' : 'A*',
       };
     }
 
@@ -79,7 +83,17 @@ export function aStar(grid: Grid, start: Point, goal: Point): PathResult {
     for (const [dx, dy] of dirs) {
       const neighbor = { x: current.x + dx, y: current.y + dy };
       if (getCell(neighbor, grid) === 0) {
-        const tentativeGScore = (gScore.get(key(current)) ?? Infinity) + 1;
+        // In Energy-Aware A*, we add the turn penalty to the step cost
+        let stepCost = 1;
+        if (turnPenalty > 0 && cameFrom.has(key(current))) {
+          const prev = cameFrom.get(key(current))!;
+          const prevDir = { dx: current.x - prev.x, dy: current.y - prev.y };
+          if (prevDir.dx !== dx || prevDir.dy !== dy) {
+            stepCost += turnPenalty;
+          }
+        }
+
+        const tentativeGScore = (gScore.get(key(current)) ?? Infinity) + stepCost;
         if (tentativeGScore < (gScore.get(key(neighbor)) ?? Infinity)) {
           cameFrom.set(key(neighbor), current);
           gScore.set(key(neighbor), tentativeGScore);
@@ -92,26 +106,24 @@ export function aStar(grid: Grid, start: Point, goal: Point): PathResult {
     }
   }
 
-  return { path: [], energy: 0, pathLength: 0, numTurns: 0, isSuccess: false, algorithm: 'A*' };
+  return { path: [], energy: 0, pathLength: 0, numTurns: 0, isSuccess: false, algorithm: turnPenalty > 0 ? 'Energy-Aware A*' : 'A*' };
 }
 
 /**
- * Supervised ML Agent Simulation
- * Based on local features: [DistToGoal, Obstacle Front, Obstacle Left, Obstacle Right]
- * Outputs: [Forward, Turn Left, Turn Right]
+ * Supervised ML Agent Simulation (Inference Phase)
  */
-export function mlAgent(grid: Grid, start: Point, goal: Point, trialId?: string): PathResult {
+export function mlAgent(grid: Grid, start: Point, goal: Point, turnPenalty: number, trialId?: string): PathResult {
   const path: Point[] = [start];
   let current = start;
-  let orientation = { dx: 0, dy: -1 }; // Initial heading North
+  let orientation = { dx: 0, dy: -1 }; 
   const visited = new Set<string>([`${start.x},${start.y}`]);
-  const maxSteps = 100; // Constraint to prevent infinite loops
+  const maxSteps = 150;
 
   for (let step = 0; step < maxSteps; step++) {
     if (current.x === goal.x && current.y === goal.y) {
       return {
         path,
-        energy: calculateEnergy(path),
+        energy: calculateEnergy(path, turnPenalty),
         pathLength: path.length,
         numTurns: countTurns(path),
         isSuccess: true,
@@ -120,8 +132,7 @@ export function mlAgent(grid: Grid, start: Point, goal: Point, trialId?: string)
       };
     }
 
-    // 1. Feature Extraction (Local Sensing)
-    const distToGoal = Math.abs(current.x - goal.x) + Math.abs(current.y - goal.y);
+    // Feature Extraction (Local Sensing)
     const frontPos = { x: current.x + orientation.dx, y: current.y + orientation.dy };
     const leftPos = { x: current.x + orientation.dy, y: current.y - orientation.dx };
     const rightPos = { x: current.x - orientation.dy, y: current.y + orientation.dx };
@@ -130,36 +141,32 @@ export function mlAgent(grid: Grid, start: Point, goal: Point, trialId?: string)
     const obsL = getCell(leftPos, grid);
     const obsR = getCell(rightPos, grid);
 
-    // 2. Simulated ANN Decision Making
-    // Instead of random, we simulate a trained model that weights goal direction vs obstacle avoidance
+    // Simulated ANN Weights (trained to avoid turns and obstacles)
     const actions = [
-      { name: 'Forward', pos: frontPos, newOri: orientation, cost: obsF === 1 ? 100 : 0 },
-      { name: 'Left', pos: leftPos, newOri: { dx: orientation.dy, dy: -orientation.dx }, cost: obsL === 1 ? 100 : TURN_PENALTY },
-      { name: 'Right', pos: rightPos, newOri: { dx: -orientation.dy, dy: orientation.dx }, cost: obsR === 1 ? 100 : TURN_PENALTY }
+      { name: 'Forward', pos: frontPos, newOri: orientation, cost: obsF === 1 ? 1000 : 0 },
+      { name: 'Left', pos: leftPos, newOri: { dx: orientation.dy, dy: -orientation.dx }, cost: obsL === 1 ? 1000 : turnPenalty },
+      { name: 'Right', pos: rightPos, newOri: { dx: -orientation.dy, dy: orientation.dx }, cost: obsR === 1 ? 1000 : turnPenalty }
     ];
 
     const scoredActions = actions.map(a => {
       const d = Math.abs(a.pos.x - goal.x) + Math.abs(a.pos.y - goal.y);
-      const visitPenalty = visited.has(`${a.pos.x},${a.pos.y}`) ? 5 : 0;
-      // Stochastically vary weights slightly to simulate 5 trials variance
-      const noise = (Math.random() - 0.5) * 0.5;
+      const visitPenalty = visited.has(`${a.pos.x},${a.pos.y}`) ? 10 : 0;
+      const noise = (Math.random() - 0.5) * 0.2; // Trial variation
       return { ...a, score: d + a.cost + visitPenalty + noise };
     });
 
     const bestAction = scoredActions.reduce((prev, curr) => (curr.score < prev.score ? curr : prev));
 
-    // 3. Ultrasonic Safety Layer Override
+    // Ultrasonic Safety Layer Override
     if (getCell(bestAction.pos, grid) === 1) {
-      // Collision imminent - trial failure
-      return { path, energy: 0, pathLength: path.length, numTurns: countTurns(path), isSuccess: false, algorithm: 'ML Agent', trialId };
+      return { path, energy: calculateEnergy(path, turnPenalty), pathLength: path.length, numTurns: countTurns(path), isSuccess: false, algorithm: 'ML Agent', trialId };
     }
 
-    // Execute Action
     current = bestAction.pos;
     orientation = bestAction.newOri;
     path.push(current);
     visited.add(`${current.x},${current.y}`);
   }
 
-  return { path, energy: 0, pathLength: path.length, numTurns: countTurns(path), isSuccess: false, algorithm: 'ML Agent', trialId };
+  return { path, energy: calculateEnergy(path, turnPenalty), pathLength: path.length, numTurns: countTurns(path), isSuccess: false, algorithm: 'ML Agent', trialId };
 }
