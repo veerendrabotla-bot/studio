@@ -7,13 +7,15 @@ import { ScenarioControls } from './scenario-controls';
 import { PathResult, MapType, PlanningScenario } from '@/lib/types';
 import { generateGrid, findValidStartGoal } from '@/lib/grid-utils';
 import { aStar, mlAgent } from '@/lib/pathfinding';
+import { calculateStats } from '@/lib/stats-utils';
 import { analyzePathPlanningPerformance, AnalyzePathPlanningOutput } from '@/ai/flows/analyze-path-planning-performance';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Sparkles, MapIcon, Beaker, BarChart, Info, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { Sparkles, MapIcon, Beaker, BarChart, Info, AlertTriangle, CheckCircle2, Download, Table } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 export default function AnalysisDashboard() {
@@ -26,7 +28,6 @@ export default function AnalysisDashboard() {
   const [activeTab, setActiveTab] = useState('simulation');
   const [activeMLTrial, setActiveMLTrial] = useState(0);
 
-  // Initialize with a random scenario
   useEffect(() => {
     handleGenerate('random', 42);
   }, []);
@@ -67,7 +68,6 @@ export default function AnalysisDashboard() {
     setMLResults(trials);
     setIsPlanning(false);
 
-    // After running both, auto-trigger analysis if A* is also present
     if (aStarResult) {
       triggerAnalysis(aStarResult, trials);
     }
@@ -102,12 +102,31 @@ export default function AnalysisDashboard() {
     }
   };
 
-  const averageML = mlResults.length > 0 ? {
-    energy: mlResults.reduce((acc, r) => acc + r.energy, 0) / mlResults.length,
-    pathLength: mlResults.reduce((acc, r) => acc + r.pathLength, 0) / mlResults.length,
-    turns: mlResults.reduce((acc, r) => acc + r.numTurns, 0) / mlResults.length,
-    success: mlResults.filter(r => r.isSuccess).length / mlResults.length * 100
-  } : null;
+  const downloadResults = () => {
+    if (!scenario) return;
+    const data = {
+      scenario: {
+        id: scenario.id,
+        mapType: scenario.mapType,
+        seed: scenario.seed,
+        start: scenario.start,
+        goal: scenario.goal
+      },
+      baseline: aStarResult,
+      experiments: mlResults,
+      analysis: analysis,
+      timestamp: new Date().toISOString()
+    };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `robopath-experiment-${scenario.id}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const mlStats = calculateStats(mlResults);
 
   return (
     <SidebarProvider>
@@ -131,7 +150,7 @@ export default function AnalysisDashboard() {
                 </SidebarMenuItem>
                 <SidebarMenuItem>
                   <SidebarMenuButton isActive={activeTab === 'results'} onClick={() => setActiveTab('results')}>
-                    <BarChart className="w-4 h-4" />
+                    <Table className="w-4 h-4" />
                     <span>Experiment Data</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
@@ -159,6 +178,12 @@ export default function AnalysisDashboard() {
               )}
             </div>
             <div className="flex items-center gap-2">
+               {mlResults.length > 0 && (
+                 <Button variant="outline" size="sm" onClick={downloadResults} className="h-8">
+                   <Download className="w-3 h-3 mr-2" />
+                   Export JSON
+                 </Button>
+               )}
                {isPlanning && <Badge variant="outline" className="animate-pulse flex gap-1 items-center"><Info className="w-3 h-3"/> Simulating...</Badge>}
                {isAnalyzing && <Badge variant="outline" className="animate-pulse flex gap-1 items-center"><Sparkles className="w-3 h-3"/> AI Analyzing...</Badge>}
             </div>
@@ -166,7 +191,7 @@ export default function AnalysisDashboard() {
 
           <main className="flex-1 overflow-auto p-8 bg-[#F8FAFC]">
             <div className="max-w-7xl mx-auto">
-              <Tabs value={activeTab} className="w-full">
+              <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
                 <TabsContent value="simulation" className="m-0 space-y-6">
                   <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                     <div className="lg:col-span-2 flex flex-col items-center gap-6">
@@ -242,33 +267,28 @@ export default function AnalysisDashboard() {
                         isPlanning={isPlanning}
                       />
 
-                      {aStarResult && mlResults.length > 0 && (
+                      {aStarResult && mlResults.length > 0 && mlStats && (
                         <Card className="border-none shadow-md bg-white">
                           <CardHeader>
                             <CardTitle className="text-md font-headline flex items-center gap-2">
                               <Beaker className="w-4 h-4 text-primary" />
-                              Quick Comparison
+                              Experiment Aggregation
                             </CardTitle>
                           </CardHeader>
                           <CardContent className="space-y-4">
                             <div className="space-y-2">
                               <div className="flex justify-between text-xs font-medium">
-                                <span>Energy Efficiency</span>
-                                <span className={cn(
-                                  "font-bold",
-                                  (averageML?.energy ?? 0) <= aStarResult.energy ? "text-emerald-600" : "text-amber-600"
-                                )}>
-                                  {averageML ? `${(((averageML.energy - aStarResult.energy) / aStarResult.energy) * 100).toFixed(1)}%` : '0%'}
-                                </span>
+                                <span>Avg Energy Cost</span>
+                                <span className="font-bold">{mlStats.energy?.mean.toFixed(1)} ±{mlStats.energy?.stdDev.toFixed(1)}</span>
                               </div>
-                              <Progress value={averageML ? Math.max(10, Math.min(100, (aStarResult.energy / averageML.energy) * 100)) : 0} className="h-2 bg-slate-100" />
+                              <Progress value={Math.max(10, Math.min(100, (aStarResult.energy / (mlStats.energy?.mean || 1)) * 100))} className="h-2 bg-slate-100" />
                             </div>
                             <div className="space-y-2">
                               <div className="flex justify-between text-xs font-medium">
-                                <span>Smoothness (Turns)</span>
-                                <span className="font-bold">{averageML?.turns.toFixed(1)} avg</span>
+                                <span>Avg Turns</span>
+                                <span className="font-bold">{mlStats.numTurns?.mean.toFixed(1)} ±{mlStats.numTurns?.stdDev.toFixed(1)}</span>
                               </div>
-                              <Progress value={averageML ? Math.max(10, Math.min(100, (aStarResult.numTurns / averageML.turns) * 100)) : 0} className="h-2 bg-slate-100" />
+                              <Progress value={Math.max(10, Math.min(100, (aStarResult.numTurns / (mlStats.numTurns?.mean || 1)) * 100))} className="h-2 bg-slate-100" />
                             </div>
                           </CardContent>
                         </Card>
@@ -285,7 +305,7 @@ export default function AnalysisDashboard() {
                           <div className="p-2 bg-blue-100 rounded-lg"><Beaker className="w-6 h-6 text-blue-600"/></div>
                           <div>
                             <p className="text-xs text-muted-foreground font-medium uppercase">ML Success Rate</p>
-                            <p className="text-2xl font-headline font-bold">{averageML?.success.toFixed(0)}%</p>
+                            <p className="text-2xl font-headline font-bold">{mlStats?.successRate.toFixed(0)}%</p>
                           </div>
                         </div>
                       </CardContent>
@@ -295,9 +315,9 @@ export default function AnalysisDashboard() {
                         <div className="flex items-center gap-4">
                           <div className="p-2 bg-teal-100 rounded-lg"><Sparkles className="w-6 h-6 text-teal-600"/></div>
                           <div>
-                            <p className="text-xs text-muted-foreground font-medium uppercase">Avg Energy Delta</p>
+                            <p className="text-xs text-muted-foreground font-medium uppercase">Mean Energy</p>
                             <p className="text-2xl font-headline font-bold">
-                              {averageML ? (averageML.energy - (aStarResult?.energy || 0)).toFixed(1) : '-'}
+                              {mlStats?.energy?.mean.toFixed(1) || '-'}
                             </p>
                           </div>
                         </div>
@@ -306,10 +326,12 @@ export default function AnalysisDashboard() {
                     <Card className="border-none shadow-sm">
                       <CardContent className="pt-6">
                         <div className="flex items-center gap-4">
-                          <div className="p-2 bg-slate-100 rounded-lg"><MapIcon className="w-6 h-6 text-slate-600"/></div>
+                          <div className="p-2 bg-slate-100 rounded-lg"><BarChart className="w-6 h-6 text-slate-600"/></div>
                           <div>
-                            <p className="text-xs text-muted-foreground font-medium uppercase">Map Complexity</p>
-                            <p className="text-2xl font-headline font-bold">High</p>
+                            <p className="text-xs text-muted-foreground font-medium uppercase">Energy Std Dev</p>
+                            <p className="text-2xl font-headline font-bold">
+                              {mlStats?.energy?.stdDev.toFixed(2) || '-'}
+                            </p>
                           </div>
                         </div>
                       </CardContent>
@@ -319,8 +341,8 @@ export default function AnalysisDashboard() {
                         <div className="flex items-center gap-4">
                           <div className="p-2 bg-emerald-100 rounded-lg"><CheckCircle2 className="w-6 h-6 text-emerald-600"/></div>
                           <div>
-                            <p className="text-xs text-muted-foreground font-medium uppercase">Agent Integrity</p>
-                            <p className="text-2xl font-headline font-bold">Optimal</p>
+                            <p className="text-xs text-muted-foreground font-medium uppercase">Status</p>
+                            <p className="text-2xl font-headline font-bold">{mlResults.length > 0 ? 'Complete' : 'Pending'}</p>
                           </div>
                         </div>
                       </CardContent>
@@ -329,28 +351,28 @@ export default function AnalysisDashboard() {
 
                   <Card className="border-none shadow-lg">
                     <CardHeader>
-                      <CardTitle className="text-lg font-headline">Trial Performance Log</CardTitle>
+                      <CardTitle className="text-lg font-headline">Raw Experiment Protocol Results</CardTitle>
                     </CardHeader>
                     <CardContent>
                       <div className="rounded-md border overflow-hidden">
                         <table className="w-full text-sm">
                           <thead className="bg-slate-50 border-b">
                             <tr>
-                              <th className="text-left p-4 font-semibold">Algorithm</th>
+                              <th className="text-left p-4 font-semibold">Method</th>
                               <th className="text-left p-4 font-semibold">Trial ID</th>
                               <th className="text-left p-4 font-semibold">Success</th>
-                              <th className="text-left p-4 font-semibold">Energy</th>
-                              <th className="text-left p-4 font-semibold">Steps</th>
+                              <th className="text-left p-4 font-semibold">Energy (Units)</th>
+                              <th className="text-left p-4 font-semibold">Length (Steps)</th>
                               <th className="text-left p-4 font-semibold">Turns</th>
                             </tr>
                           </thead>
                           <tbody>
                             {aStarResult && (
                               <tr className="border-b bg-blue-50/50">
-                                <td className="p-4 font-medium text-blue-700">A* Search</td>
-                                <td className="p-4">Baseline</td>
+                                <td className="p-4 font-medium text-blue-700">A* Search (Baseline)</td>
+                                <td className="p-4">N/A</td>
                                 <td className="p-4"><Badge className="bg-emerald-500">Yes</Badge></td>
-                                <td className="p-4">{aStarResult.energy.toFixed(1)}</td>
+                                <td className="p-4">{aStarResult.energy.toFixed(2)}</td>
                                 <td className="p-4">{aStarResult.pathLength}</td>
                                 <td className="p-4">{aStarResult.numTurns}</td>
                               </tr>
@@ -360,14 +382,14 @@ export default function AnalysisDashboard() {
                                 <td className="p-4 font-medium">ML Agent</td>
                                 <td className="p-4">{m.trialId}</td>
                                 <td className="p-4">{m.isSuccess ? <Badge className="bg-emerald-500">Yes</Badge> : <Badge variant="destructive">No</Badge>}</td>
-                                <td className="p-4">{m.energy.toFixed(1)}</td>
+                                <td className="p-4">{m.energy.toFixed(2)}</td>
                                 <td className="p-4">{m.pathLength}</td>
                                 <td className="p-4">{m.numTurns}</td>
                               </tr>
                             ))}
                             {mlResults.length === 0 && (
                               <tr>
-                                <td colSpan={6} className="p-8 text-center text-muted-foreground italic">No experimental data found for current scenario.</td>
+                                <td colSpan={6} className="p-8 text-center text-muted-foreground italic">Execute "Run ML (5 Trials)" to populate protocol data.</td>
                               </tr>
                             )}
                           </tbody>
@@ -382,7 +404,7 @@ export default function AnalysisDashboard() {
                      <Card className="border-none shadow-lg py-20 flex flex-col items-center justify-center space-y-4">
                        <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin" />
                        <p className="text-lg font-headline text-primary animate-pulse">RoboPath AI is synthesizing insights...</p>
-                       <p className="text-sm text-muted-foreground">Comparing multi-trial agent metrics against pathing optimality.</p>
+                       <p className="text-sm text-muted-foreground">Analyzing energy variance and path optimality.</p>
                      </Card>
                    ) : analysis ? (
                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
@@ -390,7 +412,7 @@ export default function AnalysisDashboard() {
                          <CardHeader>
                             <CardTitle className="flex items-center gap-2 text-primary font-headline">
                               <Sparkles className="w-5 h-5" />
-                              Performance Summary
+                              Synthesis Summary
                             </CardTitle>
                          </CardHeader>
                          <CardContent>
@@ -412,7 +434,7 @@ export default function AnalysisDashboard() {
                          <CardHeader>
                             <CardTitle className="flex items-center gap-2 font-headline">
                               <AlertTriangle className="w-5 h-5 text-teal-300" />
-                              ML Improvement Roadmap
+                              Improvement Insights
                             </CardTitle>
                          </CardHeader>
                          <CardContent>
@@ -423,7 +445,7 @@ export default function AnalysisDashboard() {
                               
                               <div className="space-y-3">
                                 <div className="flex justify-between items-center text-sm font-medium">
-                                  <span>Current Success Reliability</span>
+                                  <span>ML Reliability</span>
                                   <span>{(analysis.mlSuccessRate * 100).toFixed(0)}%</span>
                                 </div>
                                 <div className="w-full bg-white/20 h-2 rounded-full overflow-hidden">
@@ -437,8 +459,8 @@ export default function AnalysisDashboard() {
                    ) : (
                      <Card className="border-none shadow-lg py-20 flex flex-col items-center justify-center space-y-4 text-center">
                         <div className="p-4 bg-slate-100 rounded-full"><Info className="w-8 h-8 text-slate-400" /></div>
-                        <h3 className="text-xl font-headline font-bold">No Analysis Available</h3>
-                        <p className="text-muted-foreground max-w-md">Run both A* and ML Agent trials to allow our AI to generate performance trade-off insights for this scenario.</p>
+                        <h3 className="text-xl font-headline font-bold">Awaiting Full Dataset</h3>
+                        <p className="text-muted-foreground max-w-md">Compare A* and ML Agent trials to unlock AI-driven performance trade-off insights for this scenario.</p>
                      </Card>
                    )}
                 </TabsContent>
