@@ -7,12 +7,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { MapType } from '@/lib/types';
-import { RefreshCw, Play, BarChart3, Settings2 } from 'lucide-react';
+import { RefreshCw, Play, BarChart3, Settings2, Database } from 'lucide-react';
 
 interface ScenarioControlsProps {
   onGenerate: (type: MapType, seed: number) => void;
   onRunAStar: () => void;
   onRunMLTrials: () => void;
+  onRunFullProtocol: () => void;
   isGenerating: boolean;
   isPlanning: boolean;
 }
@@ -21,13 +22,13 @@ export function ScenarioControls({
   onGenerate,
   onRunAStar,
   onRunMLTrials,
+  onRunFullProtocol,
   isGenerating,
   isPlanning
 }: ScenarioControlsProps) {
-  const [mapType, setMapType] = React.useState<MapType>('random');
+  const [mapType, setMapType] = React.useState<MapType>('Map-A');
   const [seed, setSeed] = React.useState(0);
 
-  // Avoid hydration mismatch by setting the initial random seed after mount
   useEffect(() => {
     setSeed(Math.floor(Math.random() * 10000));
   }, []);
@@ -43,22 +44,22 @@ export function ScenarioControls({
       <CardContent className="space-y-6">
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-2">
-            <Label htmlFor="map-type">Map Architecture</Label>
+            <Label htmlFor="map-type">Map Category</Label>
             <Select value={mapType} onValueChange={(v) => setMapType(v as MapType)}>
               <SelectTrigger id="map-type">
                 <SelectValue placeholder="Select type" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="open">Open Field</SelectItem>
-                <SelectItem value="random">Random Scatters</SelectItem>
-                <SelectItem value="corridor">Narrow Corridors</SelectItem>
-                <SelectItem value="maze">Dense Maze</SelectItem>
-                <SelectItem value="clustered">Clustered Blocks</SelectItem>
+                <SelectItem value="Map-A">Map-A (Sparse)</SelectItem>
+                <SelectItem value="Map-B">Map-B (Medium)</SelectItem>
+                <SelectItem value="Map-C">Map-C (Dense)</SelectItem>
+                <SelectItem value="Map-D">Map-D (Corridor)</SelectItem>
+                <SelectItem value="Map-E">Map-E (Mixed)</SelectItem>
               </SelectContent>
             </Select>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="seed">Reproducibility Seed</Label>
+            <Label htmlFor="seed">Global Seed</Label>
             <Input 
               id="seed" 
               type="number" 
@@ -79,14 +80,20 @@ export function ScenarioControls({
 
         <div className="pt-4 border-t space-y-3">
           <Label className="text-xs uppercase text-muted-foreground font-semibold">Simulation Control</Label>
-          <div className="grid grid-cols-2 gap-3">
-            <Button variant="outline" onClick={onRunAStar} disabled={isPlanning}>
-              <Play className="w-4 h-4 mr-2 text-blue-600" />
-              Run A*
-            </Button>
-            <Button variant="outline" onClick={onRunMLTrials} disabled={isPlanning}>
-              <BarChart3 className="w-4 h-4 mr-2 text-teal-600" />
-              Run ML (5 Trials)
+          <div className="grid grid-cols-1 gap-3">
+            <div className="grid grid-cols-2 gap-3">
+              <Button variant="outline" onClick={onRunAStar} disabled={isPlanning}>
+                <Play className="w-4 h-4 mr-2 text-blue-600" />
+                Run A*
+              </Button>
+              <Button variant="outline" onClick={onRunMLTrials} disabled={isPlanning}>
+                <BarChart3 className="w-4 h-4 mr-2 text-teal-600" />
+                Run ML (5x)
+              </Button>
+            </div>
+            <Button className="bg-slate-800 hover:bg-slate-900" onClick={onRunFullProtocol} disabled={isPlanning}>
+              <Database className="w-4 h-4 mr-2" />
+              Run Full Protocol (600 Runs)
             </Button>
           </div>
         </div>

@@ -3,7 +3,7 @@ export type Point = {
   y: number;
 };
 
-export type MapType = 'random' | 'corridor' | 'maze' | 'clustered' | 'open';
+export type MapType = 'Map-A' | 'Map-B' | 'Map-C' | 'Map-D' | 'Map-E';
 
 export type Grid = number[][]; // 0 for empty, 1 for obstacle
 
@@ -15,6 +15,7 @@ export type PathResult = {
   isSuccess: boolean;
   algorithm: 'A*' | 'ML Agent';
   trialId?: string;
+  mapType?: MapType;
 };
 
 export type PlanningScenario = {
@@ -25,3 +26,19 @@ export type PlanningScenario = {
   grid: Grid;
   seed: number;
 };
+
+export interface BatchResult {
+  mapType: MapType;
+  aStar: {
+    energy: { mean: number; stdDev: number };
+    length: number;
+    turns: number;
+  };
+  ml: {
+    energy: { mean: number; stdDev: number };
+    length: number;
+    turns: number;
+  };
+  reduction: number;
+  successRate: number;
+}

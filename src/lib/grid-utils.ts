@@ -1,6 +1,5 @@
 import { Grid, MapType, Point } from './types';
 
-// Simple PRNG to handle seedable maps
 class SeededRandom {
   private seed: number;
   constructor(seed: number) {
@@ -16,45 +15,45 @@ export function generateGrid(size: number, type: MapType, seed: number): Grid {
   const rng = new SeededRandom(seed);
   const grid: Grid = Array(size).fill(0).map(() => Array(size).fill(0));
 
+  const fillRandom = (density: number) => {
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        if (rng.next() < density) grid[y][x] = 1;
+      }
+    }
+  };
+
   switch (type) {
-    case 'open':
-      return grid;
-    case 'random':
-      for (let y = 0; y < size; y++) {
-        for (let x = 0; x < size; x++) {
-          if (rng.next() < 0.2) grid[y][x] = 1;
-        }
-      }
+    case 'Map-A': // Sparse (10-15%)
+      fillRandom(0.12);
       break;
-    case 'corridor':
-      const corridorWidth = 3;
+    case 'Map-B': // Medium (20-25%)
+      fillRandom(0.22);
+      break;
+    case 'Map-C': // Dense (30-35%)
+      fillRandom(0.32);
+      break;
+    case 'Map-D': // Corridor (Structured)
+      const corridorWidth = 4;
       for (let y = 0; y < size; y++) {
         for (let x = 0; x < size; x++) {
-          if (x < (size / 2 - corridorWidth) || x > (size / 2 + corridorWidth)) {
-            if (rng.next() < 0.8) grid[y][x] = 1;
+          const isWall = x < (size / 2 - corridorWidth) || x > (size / 2 + corridorWidth);
+          if (isWall) {
+            if (rng.next() < 0.85) grid[y][x] = 1;
           }
         }
       }
       break;
-    case 'maze':
-      // Simplified maze logic: dense blocks
-      for (let y = 0; y < size; y++) {
-        for (let x = 0; x < size; x++) {
-          if (x % 2 === 0 && y % 2 === 0) {
-            if (rng.next() < 0.7) grid[y][x] = 1;
-          }
-        }
-      }
-      break;
-    case 'clustered':
-      const clusters = 5;
+    case 'Map-E': // Random Complex (Mixed)
+      fillRandom(0.20);
+      const clusters = 4;
       for (let i = 0; i < clusters; i++) {
         const cx = Math.floor(rng.next() * size);
         const cy = Math.floor(rng.next() * size);
-        const radius = Math.floor(rng.next() * 3) + 2;
-        for (let y = Math.max(0, cy - radius); y < Math.min(size, cy + radius); y++) {
-          for (let x = Math.max(0, cx - radius); x < Math.min(size, cx + radius); x++) {
-            if (rng.next() < 0.6) grid[y][x] = 1;
+        const r = 3;
+        for (let y = Math.max(0, cy-r); y < Math.min(size, cy+r); y++) {
+          for (let x = Math.max(0, cx-r); x < Math.min(size, cx+r); x++) {
+            grid[y][x] = 1;
           }
         }
       }
@@ -66,22 +65,26 @@ export function generateGrid(size: number, type: MapType, seed: number): Grid {
 
 export function findValidStartGoal(grid: Grid, seed: number): { start: Point, goal: Point } {
   const size = grid.length;
-  const rng = new SeededRandom(seed + 100);
+  const rng = new SeededRandom(seed + 999);
   
   const findEmpty = () => {
-    while (true) {
+    let attempts = 0;
+    while (attempts < 500) {
       const x = Math.floor(rng.next() * size);
       const y = Math.floor(rng.next() * size);
       if (grid[y][x] === 0) return { x, y };
+      attempts++;
     }
+    return { x: 0, y: 0 };
   };
 
-  const start = findEmpty();
+  let start = findEmpty();
   let goal = findEmpty();
   
-  // Ensure they aren't too close
-  while (Math.abs(start.x - goal.x) + Math.abs(start.y - goal.y) < size / 2) {
+  let attempts = 0;
+  while (Math.abs(start.x - goal.x) + Math.abs(start.y - goal.y) < size / 2 && attempts < 100) {
     goal = findEmpty();
+    attempts++;
   }
 
   return { start, goal };

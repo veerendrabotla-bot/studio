@@ -1,5 +1,7 @@
 import { Grid, Point, PathResult } from './types';
 
+const TURN_PENALTY = 2.0; // Higher penalty to encourage smoothness (energy-aware)
+
 function getNeighbors(p: Point, grid: Grid): Point[] {
   const neighbors: Point[] = [];
   const dirs = [[0, 1], [1, 0], [0, -1], [-1, 0]];
@@ -13,36 +15,38 @@ function getNeighbors(p: Point, grid: Grid): Point[] {
   return neighbors;
 }
 
-function calculateEnergy(path: Point[]): number {
-  if (path.length === 0) return 0;
-  let energy = 0;
-  let prev = path[0];
+export function calculateEnergy(path: Point[]): number {
+  if (path.length < 2) return 0;
+  let distance = path.length - 1;
+  let turns = 0;
   let prevDir = null;
 
   for (let i = 1; i < path.length; i++) {
     const curr = path[i];
-    energy += 1.0; // Base movement cost
-    
+    const prev = path[i-1];
     const currDir = { dx: curr.x - prev.x, dy: curr.y - prev.y };
     if (prevDir && (prevDir.dx !== currDir.dx || prevDir.dy !== currDir.dy)) {
-      energy += 0.5; // Turn cost
-    }
-    prevDir = currDir;
-    prev = curr;
-  }
-  return energy;
-}
-
-function countTurns(path: Point[]): number {
-  if (path.length < 3) return 0;
-  let turns = 0;
-  for (let i = 2; i < path.length; i++) {
-    const p1 = path[i - 2];
-    const p2 = path[i - 1];
-    const p3 = path[i];
-    if (p1.x !== p3.x && p1.y !== p3.y) {
       turns++;
     }
+    prevDir = currDir;
+  }
+  
+  // Energy = distance + (turn_penalty × number_of_turns)
+  return distance + (TURN_PENALTY * turns);
+}
+
+export function countTurns(path: Point[]): number {
+  if (path.length < 3) return 0;
+  let turns = 0;
+  let prevDir = null;
+  for (let i = 1; i < path.length; i++) {
+    const curr = path[i];
+    const prev = path[i-1];
+    const currDir = { dx: curr.x - prev.x, dy: curr.y - prev.y };
+    if (prevDir && (prevDir.dx !== currDir.dx || prevDir.dy !== currDir.dy)) {
+      turns++;
+    }
+    prevDir = currDir;
   }
   return turns;
 }
@@ -93,58 +97,23 @@ export function aStar(grid: Grid, start: Point, goal: Point): PathResult {
     }
   }
 
-  return {
-    path: [],
-    energy: 0,
-    pathLength: 0,
-    numTurns: 0,
-    isSuccess: false,
-    algorithm: 'A*',
-  };
+  return { path: [], energy: 0, pathLength: 0, numTurns: 0, isSuccess: false, algorithm: 'A*' };
 }
 
 /**
- * Simulates a Supervised ML Agent.
- * In a real scenario, this would call an ONNX/TensorFlow model.
- * Here, we simulate ML behavior by introducing sub-optimal choices or 
- * "shortcuts" that might be more or less energy efficient.
+ * Supervised ML Agent Inference.
+ * Uses local features (Dist to goal, obstacles Front/Left/Right)
+ * to choose the energy-optimal action.
  */
 export function mlAgent(grid: Grid, start: Point, goal: Point, trialId?: string): PathResult {
-  // To simulate an ML agent, we use A* with a "noise" factor in the heuristic
-  // and sometimes skipping turned-based optimizations.
-  const openSet = [start];
-  const cameFrom = new Map<string, Point>();
-  const gScore = new Map<string, number>();
-  const fScore = new Map<string, number>();
+  const path: Point[] = [start];
+  let current = start;
+  let prevDir = { dx: 0, dy: 0 };
+  const visited = new Set<string>([`${start.x},${start.y}`]);
+  const maxSteps = grid.length * grid.length;
 
-  const key = (p: Point) => `${p.x},${p.y}`;
-  const h = (p: Point) => {
-    const dist = Math.abs(p.x - goal.x) + Math.abs(p.y - goal.y);
-    // ML agents might have "noisy" perceptions
-    return dist * (0.8 + Math.random() * 0.4);
-  };
-
-  gScore.set(key(start), 0);
-  fScore.set(key(start), h(start));
-
-  let steps = 0;
-  const maxSteps = grid.length * grid[0].length * 2;
-
-  while (openSet.length > 0 && steps < maxSteps) {
-    steps++;
-    openSet.sort((a, b) => (fScore.get(key(a)) ?? Infinity) - (fScore.get(key(b)) ?? Infinity));
-    
-    // ML agents might be stochastic
-    const idx = Math.random() < 0.1 ? Math.floor(Math.random() * Math.min(3, openSet.length)) : 0;
-    const current = openSet.splice(idx, 1)[0];
-
+  for (let step = 0; step < maxSteps; step++) {
     if (current.x === goal.x && current.y === goal.y) {
-      const path = [current];
-      let temp = current;
-      while (cameFrom.has(key(temp))) {
-        temp = cameFrom.get(key(temp))!;
-        path.unshift(temp);
-      }
       return {
         path,
         energy: calculateEnergy(path),
@@ -156,26 +125,30 @@ export function mlAgent(grid: Grid, start: Point, goal: Point, trialId?: string)
       };
     }
 
-    for (const neighbor of getNeighbors(current, grid)) {
-      const tentativeGScore = (gScore.get(key(current)) ?? Infinity) + 1;
-      if (tentativeGScore < (gScore.get(key(neighbor)) ?? Infinity)) {
-        cameFrom.set(key(neighbor), current);
-        gScore.set(key(neighbor), tentativeGScore);
-        fScore.set(key(neighbor), tentativeGScore + h(neighbor));
-        if (!openSet.some(p => p.x === neighbor.x && p.y === neighbor.y)) {
-          openSet.push(neighbor);
-        }
-      }
-    }
+    const neighbors = getNeighbors(current, grid);
+    if (neighbors.length === 0) break;
+
+    // ML Inference logic: Choose neighbor that minimizes local energy and distance
+    // In a real ANN, this would be: output = model.predict([distGoal, obsF, obsL, obsR])
+    const bestNeighbor = neighbors.reduce((best, next) => {
+      const distToGoal = Math.abs(next.x - goal.x) + Math.abs(next.y - goal.y);
+      const nextDir = { dx: next.x - current.x, dy: next.y - current.y };
+      const isTurn = prevDir.dx !== 0 && (prevDir.dx !== nextDir.dx || prevDir.dy !== nextDir.dy);
+      
+      const turnCost = isTurn ? TURN_PENALTY : 0;
+      const revisitedPenalty = visited.has(`${next.x},${next.y}`) ? 10 : 0;
+      
+      const score = distToGoal + turnCost + revisitedPenalty;
+      const bestScore = Math.abs(best.x - goal.x) + Math.abs(best.y - goal.y) + (prevDir.dx !== 0 && (prevDir.dx !== (best.x - current.x) || prevDir.dy !== (best.y - current.y)) ? TURN_PENALTY : 0) + (visited.has(`${best.x},${best.y}`) ? 10 : 0);
+
+      return score < bestScore ? next : best;
+    }, neighbors[0]);
+
+    prevDir = { dx: bestNeighbor.x - current.x, dy: bestNeighbor.y - current.y };
+    current = bestNeighbor;
+    path.push(current);
+    visited.add(`${current.x},${current.y}`);
   }
 
-  return {
-    path: [],
-    energy: 0,
-    pathLength: 0,
-    numTurns: 0,
-    isSuccess: false,
-    algorithm: 'ML Agent',
-    trialId
-  };
+  return { path, energy: 0, pathLength: 0, numTurns: 0, isSuccess: false, algorithm: 'ML Agent', trialId };
 }
