@@ -18,12 +18,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Badge } from '@/components/ui/badge';
 import { 
   Layers, Settings2, Play, Database, BrainCircuit, Sparkles, 
   Table as TableIcon, Download, History, Lock, MousePointer2, 
   BarChart3, FileJson, FileText, Loader2, Sparkle,
   Target, ShieldAlert, Cpu, Activity, Eye, Zap, Microscope, Layout, User, KeyRound, ChevronRight, ArrowRight,
-  MousePointerClick, Info, TrendingDown, CheckCircle2
+  MousePointerClick, Info, TrendingDown, CheckCircle2, ListFilter, ClipboardCheck, FileSpreadsheet
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartTooltip, Legend, ResponsiveContainer, LineChart, Line } from 'recharts';
@@ -52,6 +53,13 @@ interface FeatureSample {
   label: string;
 }
 
+interface ScenarioRun {
+  id: string;
+  start: Point;
+  goal: Point;
+  result?: PathResult;
+}
+
 export default function AnalysisDashboard() {
   const { toast } = useToast();
   const [isLoggedIn, setIsLoggedIn] = useState(false);
@@ -74,6 +82,10 @@ export default function AnalysisDashboard() {
   const [energyModel, setEnergyModel] = useState<EnergyModel>({ forwardCost: 1, turnPenalty: 2.0 });
   const [trainingConfig, setTrainingConfig] = useState<TrainingConfig>({ layers: 3, neurons: 16, learningRate: 0.01, epochs: 100 });
   
+  // Scenario Test States
+  const [scenarios, setScenarios] = useState<ScenarioRun[]>([]);
+  const [numScenariosToGen, setNumScenariosToGen] = useState(10);
+
   const [trainingProgress, setTrainingProgress] = useState(0);
   const [isTraining, setIsTraining] = useState(false);
   const [trainingHistory, setTrainingHistory] = useState<TrainingDataPoint[]>([]);
@@ -120,7 +132,35 @@ export default function AnalysisDashboard() {
     setSmoothAStar(undefined);
     setMLResults([]);
     setDataset([]);
+    setScenarios([]);
     addLog(`Generated scenario: ${type} (Seed: ${seed})`);
+  };
+
+  const generateScenariosForMap = () => {
+    if (!scenario) return;
+    const newScenarios: ScenarioRun[] = [];
+    for (let i = 0; i < numScenariosToGen; i++) {
+      const { start, goal } = findValidStartGoal(scenario.grid, i + Date.now());
+      newScenarios.push({
+        id: `S-${i+1}`,
+        start,
+        goal
+      });
+    }
+    setScenarios(newScenarios);
+    addLog(`Generated ${numScenariosToGen} start-goal pairs for testing.`);
+  };
+
+  const runAllScenarios = async () => {
+    if (!scenario || scenarios.length === 0) return;
+    const updated = [...scenarios];
+    for (let i = 0; i < updated.length; i++) {
+      const res = aStar(scenario.grid, updated[i].start, updated[i].goal, 0);
+      updated[i].result = res;
+      setScenarios([...updated]);
+      await new Promise(r => setTimeout(r, 50));
+    }
+    addLog(`Batch scenario testing complete for ${scenarios.length} runs.`);
   };
 
   const handleGridInteraction = (x: number, y: number) => {
@@ -309,6 +349,25 @@ export default function AnalysisDashboard() {
     return { energy, length, turns, sd, count: filtered.length, successRate };
   };
 
+  const exportData = (format: 'csv' | 'json') => {
+    const data = {
+      summary: chartData,
+      rawResults: batchResults.length > 0 ? batchResults : mlResults,
+      energyModel
+    };
+    
+    const blob = new Blob(
+      [format === 'json' ? JSON.stringify(data, null, 2) : "MapType,AStarEnergy,MLAgentEnergy\n" + chartData.map(d => `${d.name},${d.aStar},${d.mlAgent}`).join("\n")],
+      { type: format === 'json' ? 'application/json' : 'text/csv' }
+    );
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `robopath-research-data.${format}`;
+    a.click();
+    toast({ title: "Export Successful", description: `Data saved as ${format.toUpperCase()}` });
+  };
+
   const chartData = useMemo(() => ['Map-A', 'Map-B', 'Map-C', 'Map-D', 'Map-E'].map(type => {
     const a = getAggregatedStats(type as MapType, 'A*');
     const m = getAggregatedStats(type as MapType, 'ML Agent');
@@ -373,11 +432,14 @@ export default function AnalysisDashboard() {
                     { id: 'path-viz', label: '4. Visualization', icon: Eye },
                     { id: 'energy-setup', label: '5. Energy Model', icon: Settings2 },
                     { id: 'energy-eval', label: '6. Energy Evaluation', icon: TrendingDown },
-                    { id: 'dataset-gen', label: '7. Dataset Factory', icon: Database },
-                    { id: 'ann-config', label: '8. ANN Config', icon: KeyRound },
-                    { id: 'ann-training', label: '9. ANN Training', icon: BrainCircuit },
-                    { id: 'simulation', label: '10. Simulation', icon: Sparkles },
-                    { id: 'performance', label: '11. Results', icon: BarChart3 },
+                    { id: 'scenario-test', label: '7. Scenario Generator', icon: ListFilter },
+                    { id: 'dataset-gen', label: '8. Dataset Creation', icon: Database },
+                    { id: 'ann-config', label: '9. ANN Config', icon: KeyRound },
+                    { id: 'ann-training', label: '10. ANN Training', icon: BrainCircuit },
+                    { id: 'simulation', label: '11. Online Simulation', icon: Sparkles },
+                    { id: 'performance', label: '12. Results', icon: BarChart3 },
+                    { id: 'stats', label: '13. Statistics', icon: ClipboardCheck },
+                    { id: 'export', label: '14. Export & Report', icon: FileSpreadsheet },
                     { id: 'debug', label: 'System Logs', icon: History },
                   ].map((item) => (
                     <SidebarMenuItem key={item.id}>
@@ -596,13 +658,84 @@ export default function AnalysisDashboard() {
                                 </div>
                               ))}
                            </div>
-                           <Button variant="secondary" className="w-full gap-2" onClick={() => setActiveScreen('dataset-gen')}>
+                           <Button variant="secondary" className="w-full gap-2" onClick={() => setActiveScreen('scenario-test')}>
                              <CheckCircle2 className="w-4 h-4" /> Select Energy Optimal Path
                            </Button>
                         </CardContent>
                       </Card>
                     </div>
                   </div>
+                </div>
+              )}
+
+              {activeScreen === 'scenario-test' && (
+                <div className="space-y-8">
+                  <Card className="border-none shadow-sm bg-white overflow-hidden">
+                    <CardHeader className="bg-slate-50/50 border-b">
+                      <div className="flex justify-between items-center">
+                        <div>
+                          <CardTitle className="text-lg font-headline font-bold">Scenario Generator</CardTitle>
+                          <CardDescription>Generate multiple start-goal pairs to build the research scenario dataset.</CardDescription>
+                        </div>
+                        <div className="flex items-center gap-4">
+                          <div className="flex items-center gap-2">
+                            <Label className="text-xs">Count:</Label>
+                            <Input 
+                              type="number" 
+                              className="w-20 h-8" 
+                              value={numScenariosToGen} 
+                              onChange={(e) => setNumScenariosToGen(parseInt(e.target.value) || 1)} 
+                            />
+                          </div>
+                          <Button size="sm" onClick={generateScenariosForMap}>Generate Scenarios</Button>
+                        </div>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="p-0">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Scenario ID</TableHead>
+                            <TableHead>Start (x,y)</TableHead>
+                            <TableHead>Goal (x,y)</TableHead>
+                            <TableHead>Status</TableHead>
+                            <TableHead className="text-right">Distance (A*)</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {scenarios.length > 0 ? scenarios.map(s => (
+                            <TableRow key={s.id}>
+                              <TableCell className="font-medium">{s.id}</TableCell>
+                              <TableCell className="text-slate-500">[{s.start.x}, {s.start.y}]</TableCell>
+                              <TableCell className="text-slate-500">[{s.goal.x}, {s.goal.y}]</TableCell>
+                              <TableCell>
+                                {s.result ? (
+                                  <Badge variant={s.result.isSuccess ? "default" : "destructive"}>
+                                    {s.result.isSuccess ? "Reachable" : "Blocked"}
+                                  </Badge>
+                                ) : (
+                                  <Badge variant="outline">Pending</Badge>
+                                )}
+                              </TableCell>
+                              <TableCell className="text-right font-mono font-bold">
+                                {s.result?.pathLength || '--'}
+                              </TableCell>
+                            </TableRow>
+                          )) : (
+                            <TableRow>
+                              <TableCell colSpan={5} className="text-center py-20 text-slate-400 italic">
+                                No scenarios generated yet. Click "Generate Scenarios" to begin.
+                              </TableCell>
+                            </TableRow>
+                          )}
+                        </TableBody>
+                      </Table>
+                    </CardContent>
+                    <div className="p-4 border-t bg-slate-50/30 flex justify-end gap-3">
+                      <Button variant="outline" onClick={() => setScenarios([])}>Clear All</Button>
+                      <Button disabled={scenarios.length === 0} onClick={runAllScenarios}>Run Batch Validation</Button>
+                    </div>
+                  </Card>
                 </div>
               )}
 
@@ -640,6 +773,65 @@ export default function AnalysisDashboard() {
                     )}
                   </CardContent>
                 </Card>
+              )}
+
+              {activeScreen === 'ann-config' && (
+                <div className="max-w-xl mx-auto space-y-8">
+                  <Card className="border-none shadow-sm bg-white">
+                    <CardHeader>
+                      <CardTitle className="text-lg font-headline font-bold">ANN Model Configuration</CardTitle>
+                      <CardDescription>Configure neural network architecture and hyperparameters.</CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-6">
+                      <div className="space-y-4">
+                        <div className="flex justify-between items-center">
+                          <Label className="font-bold">Hidden Layers</Label>
+                          <Badge variant="secondary">{trainingConfig.layers}</Badge>
+                        </div>
+                        <Slider 
+                          value={[trainingConfig.layers]} 
+                          min={1} 
+                          max={5} 
+                          step={1} 
+                          onValueChange={([v]) => setTrainingConfig(prev => ({ ...prev, layers: v }))} 
+                        />
+                      </div>
+                      <div className="space-y-4">
+                        <div className="flex justify-between items-center">
+                          <Label className="font-bold">Neurons per Layer</Label>
+                          <Badge variant="secondary">{trainingConfig.neurons}</Badge>
+                        </div>
+                        <Slider 
+                          value={[trainingConfig.neurons]} 
+                          min={4} 
+                          max={64} 
+                          step={4} 
+                          onValueChange={([v]) => setTrainingConfig(prev => ({ ...prev, neurons: v }))} 
+                        />
+                      </div>
+                      <div className="grid grid-cols-2 gap-4">
+                        <div className="space-y-2">
+                          <Label>Learning Rate</Label>
+                          <Input 
+                            type="number" 
+                            step="0.001" 
+                            value={trainingConfig.learningRate} 
+                            onChange={(e) => setTrainingConfig(prev => ({ ...prev, learningRate: parseFloat(e.target.value) || 0.01 }))} 
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Epochs</Label>
+                          <Input 
+                            type="number" 
+                            value={trainingConfig.epochs} 
+                            onChange={(e) => setTrainingConfig(prev => ({ ...prev, epochs: parseInt(e.target.value) || 100 }))} 
+                          />
+                        </div>
+                      </div>
+                      <Button className="w-full" onClick={() => toast({ title: "ANN Initialized", description: "Ready for training phase." })}>Initialize Model</Button>
+                    </CardContent>
+                  </Card>
+                </div>
               )}
 
               {activeScreen === 'debug' && (
