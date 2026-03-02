@@ -7,7 +7,7 @@ import { GridDisplay } from './grid-display';
 import { ScenarioControls } from './scenario-controls';
 import { PathResult, MapType, PlanningScenario, EnergyModel, TrainingConfig, LogEntry, Point } from '@/lib/types';
 import { generateGrid, findValidStartGoal } from '@/lib/grid-utils';
-import { aStar, mlAgent } from '@/lib/pathfinding';
+import { aStar, mlAgent, calculateEnergy } from '@/lib/pathfinding';
 import { analyzePathPlanningPerformance, AnalyzePathPlanningOutput } from '@/ai/flows/analyze-path-planning-performance';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
@@ -23,7 +23,7 @@ import {
   Table as TableIcon, Download, History, Lock, MousePointer2, 
   BarChart3, FileJson, FileText, Loader2, Sparkle,
   Target, ShieldAlert, Cpu, Activity, Eye, Zap, Microscope, Layout, User, KeyRound, ChevronRight, ArrowRight,
-  MousePointerClick
+  MousePointerClick, Info, TrendingDown, CheckCircle2
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartTooltip, Legend, ResponsiveContainer, LineChart, Line } from 'recharts';
@@ -170,7 +170,7 @@ export default function AnalysisDashboard() {
 
   const runWeightedPath = () => {
     if (!scenario) return;
-    const res = aStar(scenario.grid, scenario.start, scenario.goal, 0, 2.0);
+    const res = aStar(scenario.grid, scenario.start, scenario.goal, 0, 1.5);
     setWeightedAStar(res);
     addLog("Weighted Alternative Path A* computed.");
   };
@@ -321,16 +321,35 @@ export default function AnalysisDashboard() {
     };
   }), [batchResults, shortestAStar, mlResults]);
 
-  const exportData = (format: 'json' | 'csv') => {
-    const dataStr = JSON.stringify(batchResults, null, 2);
-    const blob = new Blob([dataStr], { type: format === 'json' ? 'application/json' : 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `robopath-research-data.${format}`;
-    link.click();
-    addLog(`Exported ${batchResults.length} records.`);
-  };
+  if (!isLoggedIn) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+        <Card className="w-full max-w-md shadow-2xl border-none">
+          <CardHeader className="text-center space-y-4">
+            <div className="mx-auto w-16 h-16 bg-primary rounded-2xl flex items-center justify-center text-white text-3xl font-headline font-bold shadow-lg">R</div>
+            <div>
+              <CardTitle className="text-2xl font-headline font-bold">Research Portal</CardTitle>
+              <CardDescription>Energy-Aware Path Planning Study</CardDescription>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-2">
+              <Label>Researcher ID</Label>
+              <Input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="Enter ID" />
+            </div>
+            <div className="space-y-2">
+              <Label>Access Key</Label>
+              <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" />
+            </div>
+            <div className="grid grid-cols-2 gap-3 pt-4">
+              <Button variant="outline" onClick={handleLogin}>Register</Button>
+              <Button onClick={handleLogin}>Sign In</Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <SidebarProvider>
@@ -353,10 +372,12 @@ export default function AnalysisDashboard() {
                     { id: 'path-gen', label: '3. A* Planning', icon: Play },
                     { id: 'path-viz', label: '4. Visualization', icon: Eye },
                     { id: 'energy-setup', label: '5. Energy Model', icon: Settings2 },
-                    { id: 'dataset-gen', label: '6. Dataset Factory', icon: Database },
-                    { id: 'ann-config', label: '7. ANN Training', icon: BrainCircuit },
-                    { id: 'simulation', label: '8. Simulation', icon: Sparkles },
-                    { id: 'performance', label: '9. Results', icon: BarChart3 },
+                    { id: 'energy-eval', label: '6. Energy Evaluation', icon: TrendingDown },
+                    { id: 'dataset-gen', label: '7. Dataset Factory', icon: Database },
+                    { id: 'ann-config', label: '8. ANN Config', icon: KeyRound },
+                    { id: 'ann-training', label: '9. ANN Training', icon: BrainCircuit },
+                    { id: 'simulation', label: '10. Simulation', icon: Sparkles },
+                    { id: 'performance', label: '11. Results', icon: BarChart3 },
                     { id: 'debug', label: 'System Logs', icon: History },
                   ].map((item) => (
                     <SidebarMenuItem key={item.id}>
@@ -489,11 +510,52 @@ export default function AnalysisDashboard() {
                 </div>
               )}
 
-              {activeScreen === 'path-viz' && (
+              {activeScreen === 'energy-setup' && (
+                <div className="max-w-2xl mx-auto space-y-8">
+                  <Card className="border-none shadow-sm bg-white">
+                    <CardHeader>
+                      <CardTitle className="text-lg font-headline font-bold">Energy Cost Model Parameters</CardTitle>
+                      <CardDescription>Configure the cost function: Energy = Distance + (Turn Penalty × Turns)</CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-8">
+                      <div className="space-y-4">
+                        <div className="flex justify-between">
+                          <Label className="font-bold">Forward Movement Cost</Label>
+                          <span className="text-primary font-bold">{energyModel.forwardCost.toFixed(1)} Units</span>
+                        </div>
+                        <Slider 
+                          value={[energyModel.forwardCost]} 
+                          max={5} 
+                          step={0.1} 
+                          onValueChange={([v]) => setEnergyModel(prev => ({ ...prev, forwardCost: v }))} 
+                        />
+                      </div>
+                      <div className="space-y-4">
+                        <div className="flex justify-between">
+                          <Label className="font-bold">Turn Penalty (Higher = Smoother Paths)</Label>
+                          <span className="text-primary font-bold">{energyModel.turnPenalty.toFixed(1)} Units</span>
+                        </div>
+                        <Slider 
+                          value={[energyModel.turnPenalty]} 
+                          max={10} 
+                          step={0.5} 
+                          onValueChange={([v]) => setEnergyModel(prev => ({ ...prev, turnPenalty: v }))} 
+                        />
+                      </div>
+                      <div className="flex gap-4 pt-4">
+                        <Button className="flex-1" onClick={() => toast({ title: "Energy Model Applied" })}>Apply Energy Model</Button>
+                        <Button variant="outline" onClick={() => setEnergyModel({ forwardCost: 1, turnPenalty: 2.0 })}>Reset Values</Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                </div>
+              )}
+
+              {activeScreen === 'energy-eval' && (
                 <div className="space-y-8">
                   <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                     <div className="lg:col-span-2">
-                      {scenario && (
+                       {scenario && (
                         <GridDisplay 
                           grid={scenario.grid} 
                           start={scenario.start} 
@@ -507,23 +569,39 @@ export default function AnalysisDashboard() {
                         />
                       )}
                     </div>
-                    <Card className="border-none shadow-sm bg-white h-fit">
-                      <CardHeader><CardTitle className="text-sm font-bold">Candidate Comparison</CardTitle></CardHeader>
-                      <CardContent className="space-y-4">
-                        <div className="p-4 bg-sky-50 border border-sky-100 rounded-xl">
-                          <p className="text-[10px] font-bold text-sky-600 uppercase">Path 1: Shortest</p>
-                          <p className="text-xl font-headline font-bold text-sky-900">{shortestAStar?.pathLength || '--'} Units</p>
-                        </div>
-                        <div className="p-4 bg-emerald-50 border border-emerald-100 rounded-xl">
-                          <p className="text-[10px] font-bold text-emerald-600 uppercase">Path 2: Alternative</p>
-                          <p className="text-xl font-headline font-bold text-emerald-900">{weightedAStar?.pathLength || '--'} Units</p>
-                        </div>
-                        <div className="p-4 bg-amber-50 border border-amber-100 rounded-xl">
-                          <p className="text-[10px] font-bold text-amber-600 uppercase">Path 3: Smooth</p>
-                          <p className="text-xl font-headline font-bold text-amber-900">{smoothAStar?.pathLength || '--'} Units</p>
-                        </div>
-                      </CardContent>
-                    </Card>
+                    <div className="space-y-6">
+                      <Card className="border-none shadow-sm bg-white">
+                        <CardHeader>
+                          <CardTitle className="text-sm font-bold">Comparative Evaluation</CardTitle>
+                        </CardHeader>
+                        <CardContent className="space-y-4">
+                           <Button className="w-full" onClick={runAllAStar}>Calculate Energy for All Paths</Button>
+                           <div className="space-y-3">
+                              {[
+                                { name: 'Shortest A*', res: shortestAStar, color: 'text-sky-600', bg: 'bg-sky-50' },
+                                { name: 'Weighted A*', res: weightedAStar, color: 'text-emerald-600', bg: 'bg-emerald-50' },
+                                { name: 'Energy-Aware A*', res: smoothAStar, color: 'text-amber-600', bg: 'bg-amber-50' }
+                              ].map(item => (
+                                <div key={item.name} className={cn("p-4 rounded-xl border", item.bg)}>
+                                  <div className="flex justify-between items-center mb-1">
+                                    <span className={cn("text-[10px] font-bold uppercase", item.color)}>{item.name}</span>
+                                    {item.res === smoothAStar && item.res && (
+                                      <Badge variant="secondary" className="text-[9px] bg-white">Optimal</Badge>
+                                    )}
+                                  </div>
+                                  <div className="flex justify-between items-end">
+                                    <span className="text-lg font-headline font-bold text-slate-900">{item.res?.energy?.toFixed(1) || '--'} J</span>
+                                    <span className="text-[10px] text-slate-500">{item.res?.numTurns || 0} Turns</span>
+                                  </div>
+                                </div>
+                              ))}
+                           </div>
+                           <Button variant="secondary" className="w-full gap-2" onClick={() => setActiveScreen('dataset-gen')}>
+                             <CheckCircle2 className="w-4 h-4" /> Select Energy Optimal Path
+                           </Button>
+                        </CardContent>
+                      </Card>
+                    </div>
                   </div>
                 </div>
               )}
@@ -531,8 +609,11 @@ export default function AnalysisDashboard() {
               {activeScreen === 'dataset-gen' && (
                 <Card className="max-w-4xl mx-auto overflow-hidden bg-white shadow-sm border-none">
                   <CardHeader className="bg-slate-50 border-b flex flex-row items-center justify-between">
-                    <CardTitle className="text-xs font-bold uppercase text-slate-500">Local Feature Extraction</CardTitle>
-                    <Button size="sm" disabled={!smoothAStar} onClick={() => generateFeatureDataset(smoothAStar!.path)}>Extract Features</Button>
+                    <div>
+                      <CardTitle className="text-xs font-bold uppercase text-slate-500">Local Feature Extraction</CardTitle>
+                      <CardDescription>Extracting training pairs from the Energy-Optimal Reference Path</CardDescription>
+                    </div>
+                    <Button size="sm" disabled={!smoothAStar} onClick={() => generateFeatureDataset(smoothAStar!.path)}>Generate Dataset</Button>
                   </CardHeader>
                   <CardContent className="p-0">
                     <Table>
@@ -550,6 +631,13 @@ export default function AnalysisDashboard() {
                         )) : <TableRow><TableCell colSpan={6} className="text-center py-10 italic">Generate Smooth Path to begin extraction</TableCell></TableRow>}
                       </TableBody>
                     </Table>
+                    {dataset.length > 0 && (
+                      <div className="p-4 border-t flex justify-center">
+                        <Button variant="ghost" size="sm" className="gap-2" onClick={() => exportData('csv')}>
+                          <Download className="w-4 h-4" /> Download Feature CSV
+                        </Button>
+                      </div>
+                    )}
                   </CardContent>
                 </Card>
               )}
