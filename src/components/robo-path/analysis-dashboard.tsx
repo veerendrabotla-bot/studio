@@ -22,10 +22,11 @@ import {
   Layers, Settings2, Play, Database, BrainCircuit, Sparkles, 
   Table as TableIcon, Download, History, Lock, MousePointer2, 
   BarChart3, FileJson, FileText, Loader2, Sparkle,
-  Target, ShieldAlert, Cpu, Activity, Eye, Zap, Microscope, Layout
+  Target, ShieldAlert, Cpu, Activity, Eye, Zap, Microscope, Layout, User, KeyRound
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartTooltip, Legend, ResponsiveContainer, LineChart, Line } from 'recharts';
+import { useToast } from '@/hooks/use-toast';
 
 type Screen = 
   | 'login' | 'dashboard' | 'map-config' | 'path-gen' | 'path-viz' 
@@ -49,8 +50,13 @@ interface FeatureSample {
 }
 
 export default function AnalysisDashboard() {
+  const { toast } = useToast();
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [activeScreen, setActiveScreen] = useState<Screen>('dashboard');
+  
+  // Login states
+  const [username, setUsername] = useState('ROBOTICS-LAB-01');
+  const [password, setPassword] = useState('');
   
   const [scenario, setScenario] = useState<PlanningScenario | null>(null);
   const [aStarResult, setAStarResult] = useState<PathResult | undefined>();
@@ -79,6 +85,20 @@ export default function AnalysisDashboard() {
   useEffect(() => {
     handleGenerate('Map-A', 42);
   }, []);
+
+  const handleLogin = () => {
+    if (username.length > 3) {
+      setIsLoggedIn(true);
+      toast({ title: "Welcome back!", description: `Logged in as ${username}` });
+      addLog(`User ${username} logged in.`);
+    } else {
+      toast({ variant: "destructive", title: "Authentication Failed", description: "Username must be at least 4 characters." });
+    }
+  };
+
+  const handleRegister = () => {
+    toast({ title: "Registration Request", description: "Registration is restricted to authorized lab personnel." });
+  };
 
   const handleGenerate = (type: MapType, seed: number) => {
     const grid = generateGrid(20, type, seed);
@@ -288,19 +308,54 @@ export default function AnalysisDashboard() {
 
   if (!isLoggedIn) {
     return (
-      <div className="h-screen w-full flex items-center justify-center bg-slate-50">
-        <Card className="w-full max-w-md p-8 shadow-2xl border-none">
-          <div className="text-center space-y-4 mb-8">
-            <div className="w-16 h-16 bg-primary rounded-2xl flex items-center justify-center text-white font-headline text-3xl font-bold mx-auto mb-4 shadow-lg">R</div>
-            <h1 className="text-2xl font-headline font-bold text-slate-800">RoboPath AI</h1>
-            <p className="text-slate-500 text-sm">Energy-Aware Robotic Navigation System</p>
+      <div className="h-screen w-full flex items-center justify-center bg-[#F1F5F9]">
+        <Card className="w-full max-w-md p-10 shadow-2xl border-none rounded-3xl bg-white overflow-hidden relative">
+          <div className="absolute top-0 left-0 w-full h-2 bg-primary" />
+          <div className="text-center space-y-4 mb-10">
+            <div className="w-20 h-20 bg-primary rounded-3xl flex items-center justify-center text-white font-headline text-4xl font-bold mx-auto mb-6 shadow-xl transform hover:scale-105 transition-transform">R</div>
+            <h1 className="text-3xl font-headline font-bold text-slate-900 tracking-tight">RoboPath AI</h1>
+            <p className="text-slate-500 text-sm font-medium">Energy-Aware Research Platform v1.0</p>
           </div>
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <Label>Researcher ID</Label>
-              <Input type="text" placeholder="Enter ID" defaultValue="ROBOTICS-LAB-01" />
+          <div className="space-y-6">
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <Label className="text-xs font-bold uppercase text-slate-400 ml-1">Researcher Username</Label>
+                <div className="relative">
+                  <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                  <Input 
+                    type="text" 
+                    placeholder="Enter Username" 
+                    className="pl-10 h-12 bg-slate-50 border-slate-200"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label className="text-xs font-bold uppercase text-slate-400 ml-1">Secure Token</Label>
+                <div className="relative">
+                  <KeyRound className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                  <Input 
+                    type="password" 
+                    placeholder="Enter Token" 
+                    className="pl-10 h-12 bg-slate-50 border-slate-200"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                </div>
+              </div>
             </div>
-            <Button className="w-full h-11" onClick={() => setIsLoggedIn(true)}>Enter Researcher Dashboard</Button>
+            <div className="grid grid-cols-2 gap-4 pt-2">
+              <Button className="h-12 font-bold shadow-lg" onClick={handleLogin}>
+                <Lock className="w-4 h-4 mr-2" /> Login
+              </Button>
+              <Button variant="outline" className="h-12 font-bold border-slate-200 text-slate-600" onClick={handleRegister}>
+                Register
+              </Button>
+            </div>
+            <p className="text-[10px] text-center text-slate-400 font-medium">
+              Access is strictly for authorized academic research personnel.
+            </p>
           </div>
         </Card>
       </div>
@@ -373,6 +428,10 @@ export default function AnalysisDashboard() {
                    <span className="text-xs font-bold text-primary">{batchProgress.toFixed(0)}% Protocol Active</span>
                  </div>
                )}
+               <div className="flex items-center gap-2 mr-4 text-[10px] font-bold text-slate-400 uppercase">
+                 <User className="w-3 h-3" />
+                 {username}
+               </div>
                <Button variant="ghost" size="sm" onClick={() => setIsLoggedIn(false)} className="h-8 gap-2 text-slate-500">
                  <Lock className="w-3.5 h-3.5" />
                  Sign Out
