@@ -101,7 +101,7 @@ export function GridDisplay({
         <div className="h-px bg-slate-200 my-1" />
         {showAStar && aStarResult && (
           <div className="flex items-center gap-2">
-            <div className="w-2.5 h-2.5 bg-sky-400 rounded-full" /> <span className="text-slate-500 font-medium">A* Shortest</span>
+            <div className="w-2.5 h-2.5 bg-sky-400 rounded-full" /> <span className="text-slate-500 font-medium">A* Shortest (Baseline)</span>
           </div>
         )}
         {showEnergyAStar && energyAStarResult && (
@@ -111,7 +111,7 @@ export function GridDisplay({
         )}
         {showML && mlResults && mlResults.length > 0 && (
           <div className="flex items-center gap-2">
-            <div className="w-2.5 h-2.5 bg-indigo-500 rounded-full" /> <span className="text-slate-500 font-medium">ANN Prediction</span>
+            <div className="w-2.5 h-2.5 bg-indigo-500 rounded-full" /> <span className="text-slate-500 font-medium">ANN Prediction (Inference)</span>
           </div>
         )}
       </div>

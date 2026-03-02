@@ -101,6 +101,7 @@ export function aStar(grid: Grid, start: Point, goal: Point, turnPenalty: number
 
 /**
  * Supervised ML Agent Simulation (Online Inference Phase)
+ * Uses local features [DistGoal, ObsF, ObsL, ObsR] to pick discrete actions.
  */
 export function mlAgent(grid: Grid, start: Point, goal: Point, turnPenalty: number, trialId?: string): PathResult {
   const path: Point[] = [start];
@@ -122,6 +123,7 @@ export function mlAgent(grid: Grid, start: Point, goal: Point, turnPenalty: numb
       };
     }
 
+    // Local Feature Extraction
     const frontPos = { x: current.x + orientation.dx, y: current.y + orientation.dy };
     const leftPos = { x: current.x + orientation.dy, y: current.y - orientation.dx };
     const rightPos = { x: current.x - orientation.dy, y: current.y + orientation.dx };
@@ -130,6 +132,7 @@ export function mlAgent(grid: Grid, start: Point, goal: Point, turnPenalty: numb
     const obsL = getCell(leftPos, grid);
     const obsR = getCell(rightPos, grid);
 
+    // Predict Action (Simulating Softmax decision)
     const actions = [
       { name: 'Forward', pos: frontPos, newOri: orientation, cost: obsF === 1 ? 1000 : 0 },
       { name: 'Left', pos: leftPos, newOri: { dx: orientation.dy, dy: -orientation.dx }, cost: obsL === 1 ? 1000 : turnPenalty },
@@ -146,7 +149,7 @@ export function mlAgent(grid: Grid, start: Point, goal: Point, turnPenalty: numb
 
     const prediction = scoredActions.reduce((prev, curr) => (curr.score < prev.score ? curr : prev));
 
-    // Ultrasonic Safety Layer
+    // Ultrasonic Safety Layer Override
     if (getCell(prediction.pos, grid) === 1) {
       return { path, energy: calculateEnergy(path, turnPenalty), pathLength: path.length, numTurns: countTurns(path), isSuccess: false, algorithm: 'ML Agent', trialId };
     }

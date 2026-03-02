@@ -1,32 +1,29 @@
-# RoboPath AI: Energy-Aware Robotic Navigation
 
-RoboPath AI is a high-fidelity simulation and analysis platform for comparing traditional path planning algorithms (A*) against supervised machine learning agents. The core research focus is **energy-aware navigation**, evaluating paths based on base movement cost and the significant energy overhead of mechanical turns.
+# RoboPath AI: Energy-Aware Robotic Navigation Research Platform
 
-## 🚀 Core Research Problem
+RoboPath AI is a high-fidelity simulation and analysis platform designed to compare classical path planning (A*) against supervised artificial neural network (ANN) agents. The project focuses on **energy-aware navigation**, where the objective is to prioritize path smoothness (fewer turns) to maximize robotic battery longevity and mechanical reliability.
 
-Traditional algorithms like A* minimize **distance**, but ignore the physical reality of robotics: **turns consume more energy than straight paths.** Frequent turns degrade battery life and stress mechanical actuators. This project uses Supervised ML to prioritize "smooth" paths that balance distance and energy efficiency.
+## 🚀 Research Problem Statement
+Traditional algorithms minimize Euclidean distance, often resulting in complex maneuvers that consume excessive energy during motor reorientation. This project implements a strict energy model: `Energy = Distance + (2.0 × Turns)`, and evaluates how a local-feature ANN agent can outperform A* in terms of total energy efficiency across diverse environments.
 
-## 🛠 Features
-
-- **Standardized Map Categories**: Sparse (Map-A), Medium (Map-B), Dense (Map-C), Corridor (Map-D), and Complex (Map-E).
-- **Energy-Aware Model**: Strict implementation of `Energy = Distance + (2.0 × Turns)`.
-- **Supervised ML Agent**: Decision-making via discrete action prediction (Forward, Left, Right) based on local features.
+## 🛠 Features & Capabilities
+- **Standardized Environments**: Map-A (Sparse), Map-B (Medium), Map-C (Dense), Map-D (Corridor), and Map-E (Complex).
+- **Automated Research Protocol**: One-click execution of 600 experimental runs (100 scenarios × 1 Baseline + 5 ML Trials).
+- **Mandatory Reporting Suite**: Real-time generation of academic comparison tables (Mean ± SD) and % reduction metrics.
+- **Local Feature Inference**: Step-wise navigation using [DistanceToGoal, ObstacleFront, ObstacleLeft, ObstacleRight].
 - **Ultrasonic Safety Layer**: Real-time sensor-based collision override for ML trials.
-- **Automated Research Protocol**: One-click execution of 600 experimental runs (100 scenarios × 1 A* + 5 ML trials).
-- **Mandatory Reporting**: Real-time generation of comparison tables including Mean, Standard Deviation, and % Reduction.
+- **AI Narrative Analysis**: Automated performance summarization and improvement hypotheses using Genkit AI.
 
 ## 🧪 Simulation Architecture
-
-- **Grid System**: 20x20 discrete world.
-- **ML Features**: The agent senses Distance to Goal, Obstacle Front, Obstacle Left, and Obstacle Right.
-- **Safety**: An integrated safety layer mimics ultrasonic sensors to prevent collisions if the ML model predicts an unsafe move.
+- **Environment**: 20x20 discrete grid world.
+- **Decision Space**: Discrete actions (Forward, Turn Left, Turn Right).
+- **Persistence**: Exportable JSON/CSV data for SPSS or Python validation.
 
 ## 📊 Evaluation Metrics
-
-1. **Total Energy Consumption**: Primary metric for battery longevity.
-2. **Path Length**: Total number of cells traversed.
-3. **Smoothness (Turns)**: Count of direction changes.
-4. **Success Rate**: Reliability across complex maps.
+1. **Total Energy Consumption**: Primary metric for battery efficiency.
+2. **Path Length**: Total cell traversals.
+3. **Turn Frequency**: Count of direction changes.
+4. **Success Rate**: Reliability across complex obstacle configurations.
 
 ---
-*Developed for robust robotic navigation research and simulation based on prescribed academic requirements.*
+*Developed for robust robotic navigation research based on standardized academic simulation requirements.*
