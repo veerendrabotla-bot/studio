@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useEffect } from 'react';
@@ -30,7 +31,6 @@ export function ScenarioControls({
   const [seed, setSeed] = React.useState(0);
 
   useEffect(() => {
-    // Generate initial seed on client only
     setSeed(Math.floor(Math.random() * 10000));
   }, []);
 

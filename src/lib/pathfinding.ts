@@ -1,29 +1,20 @@
 
 import { Grid, Point, PathResult } from './types';
 
-const DEFAULT_TURN_PENALTY = 2.5;
+const DEFAULT_TURN_PENALTY = 2.0;
 
 function getCell(p: Point, grid: Grid): number {
   if (p.x < 0 || p.x >= grid.length || p.y < 0 || p.y >= grid[0].length) return 1; // Wall/Boundary
   return grid[p.y][p.x];
 }
 
+/**
+ * Energy = distance + (turn_penalty * number_of_turns)
+ */
 export function calculateEnergy(path: Point[], turnPenalty: number = DEFAULT_TURN_PENALTY): number {
   if (path.length < 2) return 0;
   const distance = path.length - 1;
-  let turns = 0;
-  let prevDir = null;
-
-  for (let i = 1; i < path.length; i++) {
-    const curr = path[i];
-    const prev = path[i-1];
-    const currDir = { dx: curr.x - prev.x, dy: curr.y - prev.y };
-    if (prevDir && (prevDir.dx !== currDir.dx || prevDir.dy !== currDir.dy)) {
-      turns++;
-    }
-    prevDir = currDir;
-  }
-  
+  const turns = countTurns(path);
   return distance + (turnPenalty * turns);
 }
 
@@ -45,7 +36,6 @@ export function countTurns(path: Point[]): number {
 
 /**
  * Standard A* (Shortest vs Energy-Aware)
- * @param turnPenalty If 0, performs standard shortest path. If > 0, penalizes turns.
  */
 export function aStar(grid: Grid, start: Point, goal: Point, turnPenalty: number = 0): PathResult {
   const openSet = [start];
@@ -84,13 +74,12 @@ export function aStar(grid: Grid, start: Point, goal: Point, turnPenalty: number
     for (const [dx, dy] of dirs) {
       const neighbor = { x: current.x + dx, y: current.y + dy };
       if (getCell(neighbor, grid) === 0) {
-        // Step cost evaluation
         let stepCost = 1;
         if (turnPenalty > 0 && cameFrom.has(key(current))) {
           const prev = cameFrom.get(key(current))!;
           const prevDir = { dx: current.x - prev.x, dy: current.y - prev.y };
           if (prevDir.dx !== dx || prevDir.dy !== dy) {
-            stepCost += turnPenalty; // Mechanical turn overhead
+            stepCost += turnPenalty; 
           }
         }
 
@@ -112,14 +101,13 @@ export function aStar(grid: Grid, start: Point, goal: Point, turnPenalty: number
 
 /**
  * Supervised ML Agent Simulation (Online Inference Phase)
- * Mimics a step-wise local decision ANN with Ultrasonic Safety Layer.
  */
 export function mlAgent(grid: Grid, start: Point, goal: Point, turnPenalty: number, trialId?: string): PathResult {
   const path: Point[] = [start];
   let current = start;
-  let orientation = { dx: 0, dy: -1 }; // Initial facing
+  let orientation = { dx: 0, dy: -1 }; 
   const visited = new Set<string>([`${start.x},${start.y}`]);
-  const maxSteps = 150;
+  const maxSteps = 200;
 
   for (let step = 0; step < maxSteps; step++) {
     if (current.x === goal.x && current.y === goal.y) {
@@ -134,7 +122,6 @@ export function mlAgent(grid: Grid, start: Point, goal: Point, turnPenalty: numb
       };
     }
 
-    // Local Sensing (Feature Extraction)
     const frontPos = { x: current.x + orientation.dx, y: current.y + orientation.dy };
     const leftPos = { x: current.x + orientation.dy, y: current.y - orientation.dx };
     const rightPos = { x: current.x - orientation.dy, y: current.y + orientation.dx };
@@ -143,28 +130,24 @@ export function mlAgent(grid: Grid, start: Point, goal: Point, turnPenalty: numb
     const obsL = getCell(leftPos, grid);
     const obsR = getCell(rightPos, grid);
 
-    // Predict Action (Simulated ANN choice)
-    // The ANN has learned that turns are expensive, so it favors "Forward" 
-    // unless the distance to goal is significantly reduced by a turn.
     const actions = [
-      { name: 'Forward', pos: frontPos, newOri: orientation, cost: obsF === 1 ? 500 : 0 },
-      { name: 'Left', pos: leftPos, newOri: { dx: orientation.dy, dy: -orientation.dx }, cost: obsL === 1 ? 500 : turnPenalty },
-      { name: 'Right', pos: rightPos, newOri: { dx: -orientation.dy, dy: orientation.dx }, cost: obsR === 1 ? 500 : turnPenalty }
+      { name: 'Forward', pos: frontPos, newOri: orientation, cost: obsF === 1 ? 1000 : 0 },
+      { name: 'Left', pos: leftPos, newOri: { dx: orientation.dy, dy: -orientation.dx }, cost: obsL === 1 ? 1000 : turnPenalty },
+      { name: 'Right', pos: rightPos, newOri: { dx: -orientation.dy, dy: orientation.dx }, cost: obsR === 1 ? 1000 : turnPenalty }
     ];
 
     const scoredActions = actions.map(a => {
       const d = Math.abs(a.pos.x - goal.x) + Math.abs(a.pos.y - goal.y);
-      const visitPenalty = visited.has(`${a.pos.x},${a.pos.y}`) ? 5 : 0;
-      const stochasticVariation = (Math.random() - 0.5) * 0.1; 
-      return { ...a, score: d + a.cost + visitPenalty + stochasticVariation };
+      const visitPenalty = visited.has(`${a.pos.x},${a.pos.y}`) ? 10 : 0;
+      const turnBias = a.name === 'Forward' ? -0.2 : 0.1; 
+      const stochasticVariation = (Math.random() - 0.5) * 0.2; 
+      return { ...a, score: d + a.cost + visitPenalty + turnBias + stochasticVariation };
     });
 
-    // ANN Selection
     const prediction = scoredActions.reduce((prev, curr) => (curr.score < prev.score ? curr : prev));
 
-    // MANDATORY component: Ultrasonic Safety Layer (Sensor-based override)
+    // Ultrasonic Safety Layer
     if (getCell(prediction.pos, grid) === 1) {
-      // Safety layer detects collision -> Stop and fail
       return { path, energy: calculateEnergy(path, turnPenalty), pathLength: path.length, numTurns: countTurns(path), isSuccess: false, algorithm: 'ML Agent', trialId };
     }
 
@@ -174,6 +157,5 @@ export function mlAgent(grid: Grid, start: Point, goal: Point, turnPenalty: numb
     visited.add(`${current.x},${current.y}`);
   }
 
-  // Timeout or stuck
   return { path, energy: calculateEnergy(path, turnPenalty), pathLength: path.length, numTurns: countTurns(path), isSuccess: false, algorithm: 'ML Agent', trialId };
 }
