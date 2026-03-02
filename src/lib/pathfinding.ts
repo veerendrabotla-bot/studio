@@ -35,9 +35,9 @@ export function countTurns(path: Point[]): number {
 }
 
 /**
- * Standard A* (Shortest vs Energy-Aware)
+ * Standard A* (Can be Shortest or Energy-Aware based on turnPenalty)
  */
-export function aStar(grid: Grid, start: Point, goal: Point, turnPenalty: number = 0): PathResult {
+export function aStar(grid: Grid, start: Point, goal: Point, turnPenalty: number = 0, weight: number = 1.0): PathResult {
   const openSet = [start];
   const cameFrom = new Map<string, Point>();
   const gScore = new Map<string, number>();
@@ -47,7 +47,7 @@ export function aStar(grid: Grid, start: Point, goal: Point, turnPenalty: number
   const h = (p: Point) => Math.abs(p.x - goal.x) + Math.abs(p.y - goal.y);
 
   gScore.set(key(start), 0);
-  fScore.set(key(start), h(start));
+  fScore.set(key(start), weight * h(start));
 
   while (openSet.length > 0) {
     openSet.sort((a, b) => (fScore.get(key(a)) ?? Infinity) - (fScore.get(key(b)) ?? Infinity));
@@ -66,7 +66,7 @@ export function aStar(grid: Grid, start: Point, goal: Point, turnPenalty: number
         pathLength: path.length,
         numTurns: countTurns(path),
         isSuccess: true,
-        algorithm: turnPenalty > 0 ? 'Energy-Aware A*' : 'A*',
+        algorithm: turnPenalty > 0 ? 'Energy-Aware A*' : (weight > 1.0 ? 'Weighted A*' : 'A*'),
       };
     }
 
@@ -87,7 +87,7 @@ export function aStar(grid: Grid, start: Point, goal: Point, turnPenalty: number
         if (tentativeGScore < (gScore.get(key(neighbor)) ?? Infinity)) {
           cameFrom.set(key(neighbor), current);
           gScore.set(key(neighbor), tentativeGScore);
-          fScore.set(key(neighbor), tentativeGScore + h(neighbor));
+          fScore.set(key(neighbor), tentativeGScore + weight * h(neighbor));
           if (!openSet.some(p => p.x === neighbor.x && p.y === neighbor.y)) {
             openSet.push(neighbor);
           }
@@ -96,12 +96,18 @@ export function aStar(grid: Grid, start: Point, goal: Point, turnPenalty: number
     }
   }
 
-  return { path: [], energy: 0, pathLength: 0, numTurns: 0, isSuccess: false, algorithm: turnPenalty > 0 ? 'Energy-Aware A*' : 'A*' };
+  return { 
+    path: [], 
+    energy: 0, 
+    pathLength: 0, 
+    numTurns: 0, 
+    isSuccess: false, 
+    algorithm: turnPenalty > 0 ? 'Energy-Aware A*' : (weight > 1.0 ? 'Weighted A*' : 'A*') 
+  };
 }
 
 /**
  * Supervised ML Agent Simulation (Online Inference Phase)
- * Uses local features [DistGoal, ObsF, ObsL, ObsR] to pick discrete actions.
  */
 export function mlAgent(grid: Grid, start: Point, goal: Point, turnPenalty: number, trialId?: string): PathResult {
   const path: Point[] = [start];
@@ -123,7 +129,6 @@ export function mlAgent(grid: Grid, start: Point, goal: Point, turnPenalty: numb
       };
     }
 
-    // Local Feature Extraction
     const frontPos = { x: current.x + orientation.dx, y: current.y + orientation.dy };
     const leftPos = { x: current.x + orientation.dy, y: current.y - orientation.dx };
     const rightPos = { x: current.x - orientation.dy, y: current.y + orientation.dx };
@@ -132,7 +137,6 @@ export function mlAgent(grid: Grid, start: Point, goal: Point, turnPenalty: numb
     const obsL = getCell(leftPos, grid);
     const obsR = getCell(rightPos, grid);
 
-    // Predict Action (Simulating Softmax decision)
     const actions = [
       { name: 'Forward', pos: frontPos, newOri: orientation, cost: obsF === 1 ? 1000 : 0 },
       { name: 'Left', pos: leftPos, newOri: { dx: orientation.dy, dy: -orientation.dx }, cost: obsL === 1 ? 1000 : turnPenalty },
@@ -149,7 +153,6 @@ export function mlAgent(grid: Grid, start: Point, goal: Point, turnPenalty: numb
 
     const prediction = scoredActions.reduce((prev, curr) => (curr.score < prev.score ? curr : prev));
 
-    // Ultrasonic Safety Layer Override
     if (getCell(prediction.pos, grid) === 1) {
       return { path, energy: calculateEnergy(path, turnPenalty), pathLength: path.length, numTurns: countTurns(path), isSuccess: false, algorithm: 'ML Agent', trialId };
     }

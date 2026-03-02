@@ -9,11 +9,13 @@ interface GridDisplayProps {
   grid: Grid;
   start: Point;
   goal: Point;
-  aStarResult?: PathResult;
-  energyAStarResult?: PathResult;
+  shortestAStar?: PathResult;
+  weightedAStar?: PathResult;
+  smoothAStar?: PathResult;
   mlResults?: PathResult[];
-  showAStar?: boolean;
-  showEnergyAStar?: boolean;
+  showShortest?: boolean;
+  showWeighted?: boolean;
+  showSmooth?: boolean;
   showML?: boolean;
   activeMLIndex?: number;
   onToggleCell?: (x: number, y: number) => void;
@@ -24,11 +26,13 @@ export function GridDisplay({
   grid,
   start,
   goal,
-  aStarResult,
-  energyAStarResult,
+  shortestAStar,
+  weightedAStar,
+  smoothAStar,
   mlResults,
-  showAStar = true,
-  showEnergyAStar = true,
+  showShortest = false,
+  showWeighted = false,
+  showSmooth = false,
   showML = true,
   activeMLIndex = 0,
   onToggleCell,
@@ -71,11 +75,15 @@ export function GridDisplay({
               
               {/* Path Indicators (Dots to allow overlapping visibility) */}
               <div className="absolute inset-0 pointer-events-none flex items-center justify-center gap-0.5">
-                {showAStar && aStarResult?.isSuccess && isPointInPath({x, y}, aStarResult.path) && (
+                {showShortest && shortestAStar?.isSuccess && isPointInPath({x, y}, shortestAStar.path) && (
                   <div className="w-1.5 h-1.5 rounded-full bg-sky-400 shadow-[0_0_5px_rgba(56,189,248,0.8)]" />
                 )}
 
-                {showEnergyAStar && energyAStarResult?.isSuccess && isPointInPath({x, y}, energyAStarResult.path) && (
+                {showWeighted && weightedAStar?.isSuccess && isPointInPath({x, y}, weightedAStar.path) && (
+                  <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_5px_rgba(16,185,129,0.8)]" />
+                )}
+
+                {showSmooth && smoothAStar?.isSuccess && isPointInPath({x, y}, smoothAStar.path) && (
                   <div className="w-1.5 h-1.5 rounded-full bg-amber-500 shadow-[0_0_5px_rgba(245,158,11,0.8)]" />
                 )}
                 
@@ -95,23 +103,20 @@ export function GridDisplay({
         <div className="flex items-center gap-2">
           <div className="w-3 h-3 bg-rose-600 rounded-sm" /> <span className="text-slate-700">Goal Node</span>
         </div>
-        <div className="flex items-center gap-2">
-          <div className="w-3 h-3 bg-slate-900 rounded-sm" /> <span className="text-slate-700">Obstacle</span>
-        </div>
         <div className="h-px bg-slate-200 my-1" />
-        {showAStar && aStarResult && (
+        {showShortest && shortestAStar && (
           <div className="flex items-center gap-2">
-            <div className="w-2.5 h-2.5 bg-sky-400 rounded-full" /> <span className="text-slate-500 font-medium">A* Shortest (Baseline)</span>
+            <div className="w-2.5 h-2.5 bg-sky-400 rounded-full" /> <span className="text-slate-500 font-medium">Shortest Path</span>
           </div>
         )}
-        {showEnergyAStar && energyAStarResult && (
+        {showWeighted && weightedAStar && (
           <div className="flex items-center gap-2">
-            <div className="w-2.5 h-2.5 bg-amber-500 rounded-full" /> <span className="text-slate-500 font-medium">A* Energy-Aware</span>
+            <div className="w-2.5 h-2.5 bg-emerald-500 rounded-full" /> <span className="text-slate-500 font-medium">Alternative Path</span>
           </div>
         )}
-        {showML && mlResults && mlResults.length > 0 && (
+        {showSmooth && smoothAStar && (
           <div className="flex items-center gap-2">
-            <div className="w-2.5 h-2.5 bg-indigo-500 rounded-full" /> <span className="text-slate-500 font-medium">ANN Prediction (Inference)</span>
+            <div className="w-2.5 h-2.5 bg-amber-500 rounded-full" /> <span className="text-slate-500 font-medium">Smooth Path</span>
           </div>
         )}
       </div>
