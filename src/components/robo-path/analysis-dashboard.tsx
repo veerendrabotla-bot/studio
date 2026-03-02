@@ -222,7 +222,6 @@ export default function AnalysisDashboard() {
           return prev;
         }
 
-        // ML Step Logic (Sense -> Predict -> Move)
         const getCell = (p: Point) => (p.x < 0 || p.x >= 20 || p.y < 0 || p.y >= 20) ? 1 : scenario.grid[p.y][p.x];
         
         const frontPos = { x: current.x + orientation.dx, y: current.y + orientation.dy };
@@ -235,7 +234,6 @@ export default function AnalysisDashboard() {
           { name: 'Right', pos: rightPos, newOri: { dx: -orientation.dy, dy: orientation.dx }, turn: true }
         ];
 
-        // Safety Override Logic
         const validActions = actions.filter(a => getCell(a.pos) === 0);
         
         if (validActions.length === 0) {
