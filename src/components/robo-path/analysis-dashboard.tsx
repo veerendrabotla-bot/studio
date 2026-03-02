@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useMemo } from 'react';
@@ -21,7 +22,8 @@ import {
   Layers, Settings2, Play, Database, BrainCircuit, Sparkles, 
   Table as TableIcon, Download, History, Lock, MousePointer2, 
   BarChart3, FileJson, FileText, Loader2, Sparkle,
-  Target, ShieldAlert, Cpu, Activity, Eye, Zap, Microscope, Layout, User, KeyRound, ChevronRight, ArrowRight
+  Target, ShieldAlert, Cpu, Activity, Eye, Zap, Microscope, Layout, User, KeyRound, ChevronRight, ArrowRight,
+  MousePointerClick
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartTooltip, Legend, ResponsiveContainer, LineChart, Line } from 'recharts';
@@ -32,6 +34,8 @@ type Screen =
   | 'energy-setup' | 'energy-eval' | 'scenario-test' | 'dataset-gen' 
   | 'ann-config' | 'ann-training' | 'simulation' | 'performance' 
   | 'stats' | 'export' | 'debug';
+
+type InteractionMode = 'obstacle' | 'start' | 'goal';
 
 interface TrainingDataPoint {
   epoch: number;
@@ -58,6 +62,7 @@ export default function AnalysisDashboard() {
   const [password, setPassword] = useState('');
   
   const [scenario, setScenario] = useState<PlanningScenario | null>(null);
+  const [interactionMode, setInteractionMode] = useState<InteractionMode>('obstacle');
   const [aStarResult, setAStarResult] = useState<PathResult | undefined>();
   const [energyAStarResult, setEnergyAStarResult] = useState<PathResult | undefined>();
   const [mlResults, setMLResults] = useState<PathResult[]>([]);
@@ -113,19 +118,54 @@ export default function AnalysisDashboard() {
     addLog(`Generated scenario: ${type} (Seed: ${seed})`);
   };
 
-  const handleToggleCell = (x: number, y: number) => {
+  const handleGridInteraction = (x: number, y: number) => {
     if (!scenario) return;
-    const newGrid = scenario.grid.map((row, ry) => 
-      row.map((cell, cx) => (cx === x && ry === y ? (cell === 1 ? 0 : 1) : cell))
-    );
-    setScenario({ ...scenario, grid: newGrid });
-    addLog(`Toggled cell at [${x}, ${y}]`);
+    
+    if (interactionMode === 'obstacle') {
+      const newGrid = scenario.grid.map((row, ry) => 
+        row.map((cell, cx) => (cx === x && ry === y ? (cell === 1 ? 0 : 1) : cell))
+      );
+      setScenario({ ...scenario, grid: newGrid });
+      addLog(`Toggled obstacle at [${x}, ${y}]`);
+    } else if (interactionMode === 'start') {
+      if (scenario.grid[y][x] === 1) {
+        toast({ variant: "destructive", title: "Invalid Position", description: "Cannot place robot on an obstacle." });
+        return;
+      }
+      setScenario({ ...scenario, start: { x, y } });
+      addLog(`Set robot start to [${x}, ${y}]`);
+    } else if (interactionMode === 'goal') {
+      if (scenario.grid[y][x] === 1) {
+        toast({ variant: "destructive", title: "Invalid Position", description: "Cannot place goal on an obstacle." });
+        return;
+      }
+      setScenario({ ...scenario, goal: { x, y } });
+      addLog(`Set goal node to [${x}, ${y}]`);
+    }
+  };
+
+  const validateMap = () => {
+    if (!scenario) return;
+    const res = aStar(scenario.grid, scenario.start, scenario.goal, 0);
+    if (res.isSuccess) {
+      toast({ title: "Map Validated", description: `Path found! Distance: ${res.pathLength}` });
+      addLog("Map reachability validation: Success.");
+    } else {
+      toast({ variant: "destructive", title: "Unreachable Goal", description: "No path exists from start to goal." });
+      addLog("Map reachability validation: FAILED.", "error");
+    }
   };
 
   const runAStarVariants = () => {
     if (!scenario) return;
     const resShortest = aStar(scenario.grid, scenario.start, scenario.goal, 0);
     const resEnergyAware = aStar(scenario.grid, scenario.start, scenario.goal, energyModel.turnPenalty);
+    
+    if (!resShortest.isSuccess) {
+      toast({ variant: "destructive", title: "Planning Failed", description: "Goal is unreachable in current configuration." });
+      return;
+    }
+
     setAStarResult(resShortest);
     setEnergyAStarResult(resEnergyAware);
     addLog("A* Shortest vs Energy-Aware variants computed.");
@@ -531,13 +571,41 @@ export default function AnalysisDashboard() {
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 animate-in fade-in slide-in-from-right-4 duration-500">
                   <div className="lg:col-span-2">
                     {scenario && (
-                      <GridDisplay 
-                        grid={scenario.grid} 
-                        start={scenario.start} 
-                        goal={scenario.goal} 
-                        onToggleCell={handleToggleCell}
-                        isEditable={true}
-                      />
+                      <div className="space-y-4">
+                        <GridDisplay 
+                          grid={scenario.grid} 
+                          start={scenario.start} 
+                          goal={scenario.goal} 
+                          onToggleCell={handleGridInteraction}
+                          isEditable={true}
+                        />
+                        <Card className="p-4 flex items-center justify-between bg-white shadow-sm border-none">
+                          <div className="flex items-center gap-2">
+                            <MousePointerClick className="w-4 h-4 text-primary" />
+                            <span className="text-xs font-bold text-slate-600 uppercase">Click Mode:</span>
+                            <div className="flex gap-1">
+                              {[
+                                { id: 'obstacle', label: 'Obstacle', icon: ShieldAlert },
+                                { id: 'start', label: 'Robot Start', icon: User },
+                                { id: 'goal', label: 'Goal Node', icon: Target }
+                              ].map((mode) => (
+                                <Button 
+                                  key={mode.id}
+                                  size="sm"
+                                  variant={interactionMode === mode.id ? "default" : "outline"}
+                                  onClick={() => setInteractionMode(mode.id as InteractionMode)}
+                                  className="h-8 text-[10px] font-bold px-3"
+                                >
+                                  {mode.label}
+                                </Button>
+                              ))}
+                            </div>
+                          </div>
+                          <Button onClick={validateMap} variant="secondary" className="h-8 text-[10px] font-bold">
+                            Validate Reachability
+                          </Button>
+                        </Card>
+                      </div>
                     )}
                   </div>
                   <div className="space-y-6">
