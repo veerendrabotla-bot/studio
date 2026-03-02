@@ -42,10 +42,10 @@ export function GridDisplay({
     const isGoal = goal.x === x && goal.y === y;
 
     return cn(
-      "w-full h-full border-[0.5px] border-border/30 transition-all duration-300",
-      isObstacle ? "bg-slate-800" : "bg-white",
-      isStart && "bg-blue-500 scale-90 rounded-sm shadow-[0_0_10px_rgba(34,88,203,0.5)]",
-      isGoal && "bg-emerald-500 scale-90 rounded-sm shadow-[0_0_10px_rgba(28,143,172,0.5)]",
+      "w-full h-full border-[0.5px] border-border/20 transition-all duration-300",
+      isObstacle ? "bg-slate-900" : "bg-white",
+      isStart && "bg-indigo-600 scale-90 rounded-sm shadow-[0_0_15px_rgba(79,70,229,0.4)] z-10",
+      isGoal && "bg-rose-600 scale-90 rounded-sm shadow-[0_0_15px_rgba(225,29,72,0.4)] z-10",
       isEditable && !isStart && !isGoal && "cursor-pointer hover:bg-slate-200"
     );
   };
@@ -55,7 +55,7 @@ export function GridDisplay({
   };
 
   return (
-    <div className="relative aspect-square w-full max-w-[600px] bg-slate-100 rounded-lg overflow-hidden shadow-xl border border-border mx-auto">
+    <div className="relative aspect-square w-full max-w-[600px] bg-slate-100 rounded-xl overflow-hidden shadow-2xl border border-border mx-auto">
       <div 
         className="grid w-full h-full" 
         style={{ gridTemplateColumns: `repeat(${size}, 1fr)` }}
@@ -64,51 +64,54 @@ export function GridDisplay({
           row.map((_, x) => (
             <div 
               key={`${x}-${y}`} 
-              className="relative group"
+              className="relative group flex items-center justify-center"
               onClick={() => isEditable && onToggleCell?.(x, y)}
             >
               <div className={getCellClass(x, y)} />
               
-              {/* Path Overlays */}
-              {showAStar && aStarResult?.isSuccess && isPointInPath({x, y}, aStarResult.path) && (
-                <div className="absolute inset-0 bg-blue-500/30 animate-pulse pointer-events-none" />
-              )}
+              {/* Path Indicators (Dots to allow overlapping visibility) */}
+              <div className="absolute inset-0 pointer-events-none flex items-center justify-center gap-0.5">
+                {showAStar && aStarResult?.isSuccess && isPointInPath({x, y}, aStarResult.path) && (
+                  <div className="w-1.5 h-1.5 rounded-full bg-sky-400 shadow-[0_0_5px_rgba(56,189,248,0.8)]" />
+                )}
 
-              {showEnergyAStar && energyAStarResult?.isSuccess && isPointInPath({x, y}, energyAStarResult.path) && (
-                <div className="absolute inset-0 bg-amber-500/30 pointer-events-none" />
-              )}
-              
-              {showML && mlResults && mlResults[activeMLIndex]?.isSuccess && isPointInPath({x, y}, mlResults[activeMLIndex].path) && (
-                <div className="absolute inset-0 bg-teal-500/40 pointer-events-none" />
-              )}
+                {showEnergyAStar && energyAStarResult?.isSuccess && isPointInPath({x, y}, energyAStarResult.path) && (
+                  <div className="w-1.5 h-1.5 rounded-full bg-amber-500 shadow-[0_0_5px_rgba(245,158,11,0.8)]" />
+                )}
+                
+                {showML && mlResults && mlResults[activeMLIndex]?.isSuccess && isPointInPath({x, y}, mlResults[activeMLIndex].path) && (
+                  <div className="w-1.5 h-1.5 rounded-full bg-indigo-500 shadow-[0_0_5px_rgba(99,102,241,0.8)]" />
+                )}
+              </div>
             </div>
           ))
         )}
       </div>
       
-      <div className="absolute bottom-2 right-2 flex flex-col gap-1 bg-white/95 backdrop-blur-sm p-2 rounded text-[9px] font-bold shadow-md border">
+      <div className="absolute bottom-3 right-3 flex flex-col gap-1.5 bg-white/95 backdrop-blur-md p-3 rounded-lg text-[10px] font-bold shadow-xl border border-slate-200">
         <div className="flex items-center gap-2">
-          <div className="w-2 h-2 bg-blue-500 rounded-full" /> <span>Start</span>
+          <div className="w-3 h-3 bg-indigo-600 rounded-sm" /> <span className="text-slate-700">Robot Start</span>
         </div>
         <div className="flex items-center gap-2">
-          <div className="w-2 h-2 bg-emerald-500 rounded-full" /> <span>Goal</span>
+          <div className="w-3 h-3 bg-rose-600 rounded-sm" /> <span className="text-slate-700">Goal Node</span>
         </div>
         <div className="flex items-center gap-2">
-          <div className="w-2 h-2 bg-slate-800 rounded-sm" /> <span>Obstacle</span>
+          <div className="w-3 h-3 bg-slate-900 rounded-sm" /> <span className="text-slate-700">Obstacle</span>
         </div>
+        <div className="h-px bg-slate-200 my-1" />
         {showAStar && aStarResult && (
           <div className="flex items-center gap-2">
-            <div className="w-2 h-2 bg-blue-300 rounded-sm" /> <span>Shortest Path</span>
+            <div className="w-2.5 h-2.5 bg-sky-400 rounded-full" /> <span className="text-slate-500 font-medium">A* Shortest</span>
           </div>
         )}
         {showEnergyAStar && energyAStarResult && (
           <div className="flex items-center gap-2">
-            <div className="w-2 h-2 bg-amber-300 rounded-sm" /> <span>Smooth Path</span>
+            <div className="w-2.5 h-2.5 bg-amber-500 rounded-full" /> <span className="text-slate-500 font-medium">A* Energy-Aware</span>
           </div>
         )}
         {showML && mlResults && mlResults.length > 0 && (
           <div className="flex items-center gap-2">
-            <div className="w-2 h-2 bg-teal-400 rounded-sm" /> <span>ANN Path</span>
+            <div className="w-2.5 h-2.5 bg-indigo-500 rounded-full" /> <span className="text-slate-500 font-medium">ANN Prediction</span>
           </div>
         )}
       </div>
