@@ -14,7 +14,7 @@ export type PathResult = {
   pathLength: number;
   numTurns: number;
   isSuccess: boolean;
-  algorithm: 'A*' | 'Energy-Aware A*' | 'ML Agent';
+  algorithm: 'A*' | 'Energy-Aware A*' | 'Weighted A*' | 'ML Agent';
   trialId?: string;
   mapType?: MapType;
 };
@@ -38,6 +38,7 @@ export type TrainingConfig = {
   neurons: number;
   learningRate: number;
   epochs: number;
+  batchSize: number;
 };
 
 export type LogEntry = {
