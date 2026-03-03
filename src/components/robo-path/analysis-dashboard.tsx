@@ -21,15 +21,14 @@ import { Badge } from '@/components/ui/badge';
 import { 
   Layers, Settings2, Play, Database, BrainCircuit, Sparkles, 
   Table as TableIcon, Download, History, Lock, MousePointer2, 
-  BarChart3, FileJson, FileText, Loader2, Sparkle,
-  Target, ShieldAlert, Cpu, Activity, Eye, Zap, Microscope, Layout, User, KeyRound, ChevronRight, ArrowRight,
-  MousePointerClick, Info, TrendingDown, CheckCircle2, ListFilter, ClipboardCheck, FileSpreadsheet,
-  Pause, Save, Terminal, RotateCcw, FileDown
+  BarChart3, FileJson, FileText, Loader2, 
+  Target, ShieldAlert, Cpu, Activity, Eye, Zap, ArrowRight,
+  RotateCcw, Pause, Save, FileDown, FileSpreadsheet, User, KeyRound
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartTooltip, Legend, ResponsiveContainer, LineChart, Line } from 'recharts';
 import { useToast } from '@/hooks/use-toast';
-import { calculateStats, AggregatedStats } from '@/lib/stats-utils';
+import { calculateStats } from '@/lib/stats-utils';
 
 type Screen = 
   | 'login' | 'dashboard' | 'map-config' | 'path-gen' | 'path-viz' 
@@ -59,7 +58,6 @@ interface ScenarioRun {
   id: string;
   start: Point;
   goal: Point;
-  result?: PathResult;
 }
 
 export default function AnalysisDashboard() {
@@ -507,15 +505,15 @@ export default function AnalysisDashboard() {
                     { id: 'path-gen', label: '3. A* Planning', icon: Play },
                     { id: 'path-viz', label: '4. Visualization', icon: Eye },
                     { id: 'energy-setup', label: '5. Energy Model', icon: Settings2 },
-                    { id: 'energy-eval', label: '6. Energy Evaluation', icon: TrendingDown },
-                    { id: 'scenario-test', label: '7. Scenario Generator', icon: ListFilter },
+                    { id: 'energy-eval', label: '6. Energy Evaluation', icon: BarChart3 },
+                    { id: 'scenario-test', label: '7. Scenario Generator', icon: Target },
                     { id: 'dataset-gen', label: '8. Dataset Creation', icon: Database },
                     { id: 'ann-config', label: '9. ANN Config', icon: KeyRound },
                     { id: 'ann-training', label: '10. ANN Training', icon: BrainCircuit },
                     { id: 'simulation', label: '11. Online Simulation', icon: Sparkles },
                     { id: 'performance', label: '12. Results', icon: BarChart3 },
-                    { id: 'stats', label: '13. Statistics', icon: ClipboardCheck },
-                    { id: 'export', label: '14. Export & Report', icon: FileSpreadsheet },
+                    { id: 'stats', label: '13. Statistics', icon: TableIcon },
+                    { id: 'export', label: '14. Export & Report', icon: FileText },
                     { id: 'debug', label: 'System Logs', icon: History },
                   ].map((item) => (
                     <SidebarMenuItem key={item.id}>
@@ -821,9 +819,9 @@ export default function AnalysisDashboard() {
                                <TableRow key={s.id}>
                                  <TableCell className="font-bold">{s.id}</TableCell>
                                  <TableCell>[{s.start.x}, {s.start.y}]</TableCell>
-                                 <TableCell>[s.goal.x, {s.goal.y}]</TableCell>
+                                 <TableCell>[{s.goal.x}, {s.goal.y}]</TableCell>
                                  <TableCell className="text-right">
-                                   <Button size="xs" variant="ghost" className="h-7 text-[10px]" onClick={() => {
+                                   <Button size="sm" variant="ghost" className="h-7 text-[10px]" onClick={() => {
                                      setScenario(prev => prev ? { ...prev, start: s.start, goal: s.goal } : null);
                                      setActiveScreen('map-config');
                                    }}>Edit Map</Button>
