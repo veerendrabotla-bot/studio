@@ -46,7 +46,7 @@ export function GridDisplay({
     const isGoal = goal.x === x && goal.y === y;
 
     return cn(
-      "w-full h-full border-[0.5px] border-border/20 transition-all duration-300",
+      "w-full h-full border-[1px] border-slate-800/20 transition-all duration-300",
       isObstacle ? "bg-slate-900" : "bg-white",
       isStart && "bg-indigo-600 scale-90 rounded-sm shadow-[0_0_15px_rgba(79,70,229,0.4)] z-10",
       isGoal && "bg-rose-600 scale-90 rounded-sm shadow-[0_0_15px_rgba(225,29,72,0.4)] z-10",
@@ -59,7 +59,7 @@ export function GridDisplay({
   };
 
   return (
-    <div className="relative aspect-square w-full max-w-[600px] bg-slate-100 rounded-xl overflow-hidden shadow-2xl border border-border mx-auto">
+    <div className="relative aspect-square w-full max-w-[600px] bg-slate-100 rounded-xl overflow-hidden shadow-2xl border border-slate-300 mx-auto">
       <div 
         className="grid w-full h-full" 
         style={{ gridTemplateColumns: `repeat(${size}, 1fr)` }}
