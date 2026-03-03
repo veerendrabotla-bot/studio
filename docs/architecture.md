@@ -19,12 +19,17 @@ This document outlines the technical infrastructure of the RoboPath AI platform.
 - **Icons**: Lucide-React.
 - **Charts**: Recharts (SVG-based research visualization).
 
-### 2.2 Artificial Intelligence (GenAI)
+### 2.2 The Research Engine (TypeScript vs. Python)
+While Python is standard for offline data science, this platform utilizes a **TypeScript Research Engine** to provide an interactive, zero-installation environment for researchers and professors.
+- **Why TypeScript?**: Enables real-time visualization of the 20x20 grid, interactive obstacle toggling, and instant feedback without requiring a Python backend or local environment setup.
+- **Performance**: High-efficiency array processing in TypeScript handles the 600-run experimental protocol in seconds.
+
+### 2.3 Artificial Intelligence (GenAI)
 - **Framework**: Genkit AI (Firebase SDK for AI).
 - **Model**: Gemini 2.5 Flash (via Google Generative AI plugin).
 - **Prompting**: Logic-less Handlebars templates for structured research analysis.
 
-### 2.3 Deployment & Infrastructure
+### 2.4 Deployment & Infrastructure
 - **Hosting**: Firebase App Hosting (Next.js SSR optimized).
 - **Persistence**: Firebase Firestore (Blueprint ready in `docs/backend.json`).
 - **Authentication**: Firebase Auth.

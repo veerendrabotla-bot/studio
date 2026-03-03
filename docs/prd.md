@@ -111,9 +111,11 @@ RoboPath AI is a high-fidelity simulation and analysis platform designed to vali
 - **Prompting**: Structured Handlebars templates for academic performance summaries.
 - **Output**: JSON Schema-validated analysis objects.
 
-### 5.3 Pathfinding Logic
+### 5.3 Pathfinding & Research Engine (TypeScript)
+The platform utilizes a native TypeScript engine for all real-time robotic navigation research. 
 - **A* Engine**: Priority-queue based implementation with configurable heuristics.
-- **ML Engine**: Heuristic-driven simulation of a Supervised Learning Agent using weighted decision matrices.
+- **ML Agent Simulator**: A heuristic-driven supervised learning inference engine that extracted local feature vectors at every step.
+- **No Mock Data**: All data is computed live; no static JSON files or pre-recorded paths are used in the research workflow.
 
 ---
 
