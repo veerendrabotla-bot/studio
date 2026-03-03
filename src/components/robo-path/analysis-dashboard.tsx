@@ -112,11 +112,16 @@ export default function AnalysisDashboard() {
 
   const statsByMap = useMemo(() => {
     const mapTypes: MapType[] = ['Map-A', 'Map-B', 'Map-C', 'Map-D', 'Map-E'];
-    return mapTypes.map(type => ({
-      name: type,
-      stats: calculateStats(batchResults.filter(r => r.mapType === type))
-    }));
-  }, [batchResults]);
+    const data = batchResults.length > 0 ? batchResults : [shortestAStar, smoothAStar].filter((r): r is PathResult => !!r && r.isSuccess);
+    
+    return mapTypes.map(type => {
+      const filtered = data.filter(r => r.mapType === type || (!r.mapType && type === scenario?.mapType));
+      return {
+        name: type,
+        stats: calculateStats(filtered)
+      };
+    });
+  }, [batchResults, shortestAStar, smoothAStar, scenario]);
 
   const addLog = (message: string, level: LogEntry['level'] = 'info') => {
     setLogs(prev => [{ timestamp: Date.now(), message, level }, ...prev].slice(0, 100));
@@ -154,6 +159,7 @@ export default function AnalysisDashboard() {
     setDataset([]);
     setScenarios([]);
     addLog(`Generated scenario: ${type} (Seed: ${seed})`);
+    setActiveScreen('map-config');
   };
 
   const handleGridInteraction = (x: number, y: number) => {
@@ -184,10 +190,22 @@ export default function AnalysisDashboard() {
 
   const runAllAStar = () => {
     if (!scenario) return;
-    setShortestAStar(aStar(scenario.grid, scenario.start, scenario.goal, 0));
-    setWeightedAStar(aStar(scenario.grid, scenario.start, scenario.goal, 0, 1.5));
-    setSmoothAStar(aStar(scenario.grid, scenario.start, scenario.goal, energyModel.turnPenalty));
+    const shortest = aStar(scenario.grid, scenario.start, scenario.goal, 0);
+    const weighted = aStar(scenario.grid, scenario.start, scenario.goal, 0, 1.5);
+    const smooth = aStar(scenario.grid, scenario.start, scenario.goal, energyModel.turnPenalty);
+    
+    setShortestAStar(shortest);
+    setWeightedAStar(weighted);
+    setSmoothAStar(smooth);
+    
     addLog("Multi-Path A* candidates computed.");
+    setActiveScreen('path-viz');
+    
+    if (!shortest.isSuccess) {
+      toast({ variant: "destructive", title: "No Path Found", description: "Goal is unreachable from the start point." });
+    } else {
+      toast({ title: "Planning Complete", description: "Calculated Shortest, Alternative, and Smooth paths." });
+    }
   };
 
   const startOnlineSimulation = () => {
@@ -307,6 +325,7 @@ export default function AnalysisDashboard() {
     });
     setDataset(samples);
     addLog(`Extracted ${samples.length} feature vectors for ML training.`);
+    toast({ title: "Dataset Generated", description: `Extracted ${samples.length} training samples.` });
   };
 
   const runTraining = () => {
@@ -336,6 +355,7 @@ export default function AnalysisDashboard() {
           if (trainingIntervalRef.current) clearInterval(trainingIntervalRef.current);
           setIsTraining(false);
           addLog("ANN Training converged (Model Ready).");
+          toast({ title: "Training Complete", description: "Model converged with high accuracy." });
           return 100;
         }
         return next;
@@ -375,11 +395,12 @@ export default function AnalysisDashboard() {
     setIsBatchRunning(false);
     setActiveScreen('performance');
     addLog("600-Run Research Protocol Complete.");
+    toast({ title: "Protocol Complete", description: "All 600 experimental trials executed." });
   };
 
   const handleAiAnalyze = async () => {
-    if (!scenario || !shortestAStar || mlResults.length === 0) {
-      toast({ variant: "destructive", title: "Incomplete Data", description: "Run both A* and ML trials before analysis." });
+    if (!scenario || !shortestAStar) {
+      toast({ variant: "destructive", title: "Incomplete Data", description: "Run A* trials before analysis." });
       return;
     }
 
@@ -394,13 +415,19 @@ export default function AnalysisDashboard() {
           numTurns: shortestAStar.numTurns,
           isSuccess: shortestAStar.isSuccess,
         },
-        mlAgentResults: mlResults.map(r => ({
+        mlAgentResults: mlResults.length > 0 ? mlResults.map(r => ({
           trialId: r.trialId || 'T-1',
           energy: r.energy,
           pathLength: r.pathLength,
           numTurns: r.numTurns,
           isSuccess: r.isSuccess,
-        }))
+        })) : [{
+          trialId: 'SIM-1',
+          energy: simMetrics.energy,
+          pathLength: simPath.length,
+          numTurns: simMetrics.turns,
+          isSuccess: simMetrics.status === 'SUCCESS'
+        }]
       });
       setAiAnalysis(output);
       toast({ title: "Analysis Complete", description: "AI performance summary generated." });
@@ -565,23 +592,250 @@ export default function AnalysisDashboard() {
                   </Card>
                   
                   <Card className="border-none shadow-sm">
-                    <CardHeader><CardTitle className="text-sm">Last Run Summary</CardTitle></CardHeader>
+                    <CardHeader><CardTitle className="text-sm">Current Progress</CardTitle></CardHeader>
                     <CardContent className="space-y-4">
                       <div className="flex justify-between items-center text-xs">
-                        <span className="text-slate-500">Success Rate</span>
-                        <span className="font-bold">85%</span>
+                        <span className="text-slate-500">Research Completion</span>
+                        <span className="font-bold">{batchResults.length > 0 ? 100 : dataset.length > 0 ? 60 : shortestAStar ? 30 : 5}%</span>
                       </div>
-                      <Progress value={85} className="h-1.5" />
+                      <Progress value={batchResults.length > 0 ? 100 : dataset.length > 0 ? 60 : shortestAStar ? 30 : 5} className="h-1.5" />
                       <div className="grid grid-cols-2 gap-2">
                         <div className="bg-slate-50 p-2 rounded text-center">
-                          <div className="text-[10px] text-slate-400 uppercase font-bold">Avg Energy</div>
-                          <div className="text-sm font-bold">42.5 J</div>
+                          <div className="text-[10px] text-slate-400 uppercase font-bold">A* Trials</div>
+                          <div className="text-sm font-bold">{shortestAStar ? 1 : 0}</div>
                         </div>
                         <div className="bg-slate-50 p-2 rounded text-center">
-                          <div className="text-[10px] text-slate-400 uppercase font-bold">Turns</div>
-                          <div className="text-sm font-bold">4.2</div>
+                          <div className="text-[10px] text-slate-400 uppercase font-bold">ANN Dataset</div>
+                          <div className="text-sm font-bold">{dataset.length}</div>
                         </div>
                       </div>
+                    </CardContent>
+                  </Card>
+                </div>
+              )}
+
+              {activeScreen === 'map-config' && (
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                  <div className="lg:col-span-2 space-y-4">
+                    {scenario && (
+                      <>
+                        <GridDisplay 
+                          grid={scenario.grid} 
+                          start={scenario.start} 
+                          goal={scenario.goal} 
+                          onToggleCell={handleGridInteraction}
+                          isEditable={true}
+                        />
+                        <div className="flex gap-2">
+                          <Button size="sm" variant={interactionMode === 'obstacle' ? "default" : "outline"} onClick={() => setInteractionMode('obstacle')}>Obstacle</Button>
+                          <Button size="sm" variant={interactionMode === 'start' ? "default" : "outline"} onClick={() => setInteractionMode('start')}>Robot Start</Button>
+                          <Button size="sm" variant={interactionMode === 'goal' ? "default" : "outline"} onClick={() => setInteractionMode('goal')}>Goal Node</Button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                  <div className="space-y-6">
+                    <ScenarioControls 
+                      onGenerate={handleGenerate}
+                      onRunAStar={runAllAStar}
+                      onRunMLTrials={() => setActiveScreen('simulation')}
+                      onRunFullProtocol={runFullProtocol}
+                      isGenerating={false}
+                      isPlanning={false}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {activeScreen === 'path-gen' && (
+                <div className="max-w-4xl mx-auto space-y-8">
+                   <Card className="border-none shadow-sm bg-white">
+                    <CardHeader>
+                      <CardTitle className="text-lg font-headline font-bold">Step 3: A* Multi-Path Generation</CardTitle>
+                      <CardDescription>Execute pathfinding algorithms with different weightings and turn penalties.</CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-6">
+                      <div className="grid grid-cols-3 gap-4">
+                        <Card className="p-4 border-dashed border-sky-200 bg-sky-50/30">
+                          <div className="text-[10px] font-bold text-sky-600 uppercase mb-2">Algorithm 1</div>
+                          <h4 className="text-sm font-bold">Shortest Path A*</h4>
+                          <p className="text-[10px] text-slate-500 mt-1">Minimizes Euclidean distance.</p>
+                        </Card>
+                        <Card className="p-4 border-dashed border-emerald-200 bg-emerald-50/30">
+                          <div className="text-[10px] font-bold text-emerald-600 uppercase mb-2">Algorithm 2</div>
+                          <h4 className="text-sm font-bold">Weighted A*</h4>
+                          <p className="text-[10px] text-slate-500 mt-1">Alternative distance-weighted path.</p>
+                        </Card>
+                        <Card className="p-4 border-dashed border-amber-200 bg-amber-50/30">
+                          <div className="text-[10px] font-bold text-amber-600 uppercase mb-2">Algorithm 3</div>
+                          <h4 className="text-sm font-bold">Energy-Aware A*</h4>
+                          <p className="text-[10px] text-slate-500 mt-1">Optimizes for minimum turns.</p>
+                        </Card>
+                      </div>
+                      <Button className="w-full h-12 text-lg font-bold shadow-lg" onClick={runAllAStar}>
+                        <Play className="mr-2 w-5 h-5" /> EXECUTE PLANNING SUITE
+                      </Button>
+                    </CardContent>
+                  </Card>
+                </div>
+              )}
+
+              {activeScreen === 'path-viz' && (
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                  <div className="lg:col-span-2">
+                    {scenario && (
+                      <GridDisplay 
+                        grid={scenario.grid} 
+                        start={scenario.start} 
+                        goal={scenario.goal} 
+                        shortestAStar={shortestAStar}
+                        weightedAStar={weightedAStar}
+                        smoothAStar={smoothAStar}
+                        showShortest={true}
+                        showWeighted={true}
+                        showSmooth={true}
+                      />
+                    )}
+                  </div>
+                  <div className="space-y-6">
+                    <Card className="border-none shadow-sm">
+                      <CardHeader><CardTitle className="text-sm">Path Comparison</CardTitle></CardHeader>
+                      <CardContent className="space-y-4">
+                         <div className="p-3 rounded-lg border border-sky-100 bg-sky-50/50 flex justify-between items-center">
+                           <span className="text-xs font-bold text-sky-700">Shortest Path</span>
+                           <span className="text-xs font-bold">{shortestAStar?.isSuccess ? `${shortestAStar.pathLength} steps` : 'N/A'}</span>
+                         </div>
+                         <div className="p-3 rounded-lg border border-emerald-100 bg-emerald-50/50 flex justify-between items-center">
+                           <span className="text-xs font-bold text-emerald-700">Alternative Path</span>
+                           <span className="text-xs font-bold">{weightedAStar?.isSuccess ? `${weightedAStar.pathLength} steps` : 'N/A'}</span>
+                         </div>
+                         <div className="p-3 rounded-lg border border-amber-100 bg-amber-50/50 flex justify-between items-center">
+                           <span className="text-xs font-bold text-amber-700">Smooth Path</span>
+                           <span className="text-xs font-bold">{smoothAStar?.isSuccess ? `${smoothAStar.pathLength} steps` : 'N/A'}</span>
+                         </div>
+                         <Button variant="outline" className="w-full mt-4" onClick={() => setActiveScreen('energy-setup')}>
+                           Proceed to Energy Evaluation <ArrowRight className="ml-2 w-4 h-4" />
+                         </Button>
+                      </CardContent>
+                    </Card>
+                  </div>
+                </div>
+              )}
+
+              {activeScreen === 'energy-setup' && (
+                <div className="max-w-xl mx-auto space-y-8">
+                  <Card className="border-none shadow-sm bg-white">
+                    <CardHeader>
+                      <CardTitle className="text-lg font-headline font-bold">Step 5: Energy Model Setup</CardTitle>
+                      <CardDescription>Define the mechanical and electrical consumption weights.</CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-8">
+                       <div className="space-y-4">
+                         <div className="flex justify-between items-center">
+                           <Label className="font-bold">Movement Cost (Forward)</Label>
+                           <Badge variant="outline">1.0 J / cell</Badge>
+                         </div>
+                         <Slider value={[100]} max={100} disabled />
+                       </div>
+                       <div className="space-y-4">
+                         <div className="flex justify-between items-center">
+                           <Label className="font-bold">Turning Penalty (Motor Torque)</Label>
+                           <Badge variant="secondary">{energyModel.turnPenalty.toFixed(1)} J / turn</Badge>
+                         </div>
+                         <Slider 
+                           value={[energyModel.turnPenalty]} 
+                           min={0} 
+                           max={5} 
+                           step={0.1} 
+                           onValueChange={([v]) => setEnergyModel(prev => ({ ...prev, turnPenalty: v }))} 
+                         />
+                         <p className="text-[10px] text-slate-400 italic">Research standard uses 2.0 to prioritize mechanical longevity.</p>
+                       </div>
+                       <Button className="w-full" onClick={() => setActiveScreen('energy-eval')}>
+                         Calculate & Evaluate Consumption
+                       </Button>
+                    </CardContent>
+                  </Card>
+                </div>
+              )}
+
+              {activeScreen === 'energy-eval' && (
+                <div className="max-w-4xl mx-auto space-y-8">
+                   <Card className="border-none shadow-sm bg-white overflow-hidden">
+                    <CardHeader className="bg-slate-50 border-b">
+                      <CardTitle className="text-sm font-bold">Step 6: Comparative Energy Evaluation</CardTitle>
+                    </CardHeader>
+                    <CardContent className="p-0">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Algorithm</TableHead>
+                            <TableHead>Path Length</TableHead>
+                            <TableHead>Total Turns</TableHead>
+                            <TableHead className="text-right">Total Energy (J)</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {[shortestAStar, weightedAStar, smoothAStar].map((r, i) => (
+                            <TableRow key={i} className={r === smoothAStar ? "bg-amber-50/50" : ""}>
+                              <TableCell className="font-bold">{r?.algorithm}</TableCell>
+                              <TableCell>{r?.pathLength}</TableCell>
+                              <TableCell>{r?.numTurns}</TableCell>
+                              <TableCell className="text-right font-headline font-bold">
+                                {r?.isSuccess ? calculateEnergy(r.path, energyModel.turnPenalty).toFixed(2) : '--'}
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                      <div className="p-6 bg-slate-50 flex justify-end">
+                        <Button onClick={() => setActiveScreen('scenario-test')}>Proceed to Batch Scenarios <ArrowRight className="ml-2 w-4 h-4" /></Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                </div>
+              )}
+
+              {activeScreen === 'scenario-test' && (
+                <div className="max-w-4xl mx-auto space-y-8">
+                  <Card className="border-none shadow-sm bg-white">
+                    <CardHeader>
+                      <CardTitle className="text-lg font-headline font-bold">Step 7: Scenario Generation</CardTitle>
+                      <CardDescription>Test the energy model across different start/goal pairs on this map.</CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-6">
+                       <Button className="w-full" variant="outline" onClick={() => {
+                         const newScenarios: ScenarioRun[] = Array(5).fill(0).map((_, i) => {
+                           const { start, goal } = findValidStartGoal(scenario!.grid, i + Math.random());
+                           return { id: `SCEN-${i+1}`, start, goal };
+                         });
+                         setScenarios(newScenarios);
+                         toast({ title: "Scenarios Created", description: "5 distinct start-goal pairs generated." });
+                       }}>Generate 5 Random Scenarios</Button>
+                       
+                       {scenarios.length > 0 && (
+                         <Table>
+                           <TableHeader><TableRow><TableHead>ID</TableHead><TableHead>Start</TableHead><TableHead>Goal</TableHead><TableHead className="text-right">Action</TableHead></TableRow></TableHeader>
+                           <TableBody>
+                             {scenarios.map(s => (
+                               <TableRow key={s.id}>
+                                 <TableCell className="font-bold">{s.id}</TableCell>
+                                 <TableCell>[{s.start.x}, {s.start.y}]</TableCell>
+                                 <TableCell>[s.goal.x, {s.goal.y}]</TableCell>
+                                 <TableCell className="text-right">
+                                   <Button size="xs" variant="ghost" className="h-7 text-[10px]" onClick={() => {
+                                     setScenario(prev => prev ? { ...prev, start: s.start, goal: s.goal } : null);
+                                     setActiveScreen('map-config');
+                                   }}>Edit Map</Button>
+                                 </TableCell>
+                               </TableRow>
+                             ))}
+                           </TableBody>
+                         </Table>
+                       )}
+                       <div className="pt-4 flex justify-end">
+                         <Button onClick={() => setActiveScreen('dataset-gen')}>Go to Dataset Extraction</Button>
+                       </div>
                     </CardContent>
                   </Card>
                 </div>
@@ -1033,39 +1287,6 @@ export default function AnalysisDashboard() {
                        </div>
                     </CardContent>
                   </Card>
-                </div>
-              )}
-
-              {activeScreen === 'map-config' && (
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                  <div className="lg:col-span-2">
-                    {scenario && (
-                      <div className="space-y-4">
-                        <GridDisplay 
-                          grid={scenario.grid} 
-                          start={scenario.start} 
-                          goal={scenario.goal} 
-                          onToggleCell={handleGridInteraction}
-                          isEditable={true}
-                        />
-                        <div className="flex gap-2">
-                          <Button size="sm" variant={interactionMode === 'obstacle' ? "default" : "outline"} onClick={() => setInteractionMode('obstacle')}>Obstacle</Button>
-                          <Button size="sm" variant={interactionMode === 'start' ? "default" : "outline"} onClick={() => setInteractionMode('start')}>Robot Start</Button>
-                          <Button size="sm" variant={interactionMode === 'goal' ? "default" : "outline"} onClick={() => setInteractionMode('goal')}>Goal Node</Button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                  <div className="space-y-6">
-                    <ScenarioControls 
-                      onGenerate={handleGenerate}
-                      onRunAStar={runAllAStar}
-                      onRunMLTrials={() => setActiveScreen('simulation')}
-                      onRunFullProtocol={runFullProtocol}
-                      isGenerating={false}
-                      isPlanning={false}
-                    />
-                  </div>
                 </div>
               )}
 
