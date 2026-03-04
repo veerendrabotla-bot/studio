@@ -22,30 +22,30 @@
 
 ### **3. The 16-Step Research Workflow (3-4 minutes)**
 
-#### **Module 1-2: Environment Configuration**
-"We begin by logging into the **Secure Research Dashboard**. The platform supports 5 standardized map architectures: Sparse, Medium, Dense, Corridor, and Mixed. We use a 20x20 discrete grid where we can manually toggle obstacles and set the Robot's start and the Goal Node."
+#### **Module 1-2: Environment Configuration & Reproducibility**
+"We begin by logging into the **Secure Research Dashboard**. The platform supports 5 standardized map architectures. A key feature here is the **Global Seed Value**. This ensures **Research Reproducibility**—by sharing the seed, any other researcher can recreate the exact same obstacle environment for peer verification."
 
 #### **Module 3-4: A* Baseline & Path Visualization**
 "Next, we generate three A* baselines:
 1. **Shortest Path (Sky Blue)**: Pure distance optimization.
 2. **Alternative Path (Emerald)**: Weighted A*.
 3. **Smooth Path (Amber)**: Energy-Aware A* that applies a penalty for every turn. 
-We can visualize these overlays simultaneously to see how the algorithms trade distance for smoothness."
+We visualize these overlays on a high-contrast discrete grid where every cell border is clearly defined for spatial analysis."
 
 #### **Module 5-6: Energy Modeling & Evaluation**
 "We implement a strict energy model: **Energy = Distance + (Penalty × Turns)**. By adjusting the 'Turning Penalty' slider, we can see how the energy consumption of our candidates changes. This allows us to select the 'Energy Optimal' path to serve as our training reference."
 
-#### **Module 7-8: Scenario Generator & Dataset Factory**
-"To ensure robustness, we test multiple scenarios on the same map. We then use the **Dataset Creation** module to extract local feature vectors from the smooth path. We extract a feature matrix of `[Distance to Goal, Obstacle Front, Obstacle Left, Obstacle Right]` for every step. This mimics the sensor data a real robot would perceive."
+#### **Module 7-9: Dataset Factory & ANN Configuration**
+"To ensure robustness, we extract local feature vectors from the smooth path. We build a feature matrix of `[Distance to Goal, Obstacle Front, Obstacle Left, Obstacle Right]` for every step. We then configure our Artificial Neural Network architecture, adjusting hidden layers and batch sizes to prepare for training."
 
-#### **Module 9-11: ANN Development & Training**
-"We configure our Artificial Neural Network with custom hidden layers and neurons. During the **Model Training** phase, we monitor real-time convergence through Loss and Accuracy charts. This simulates the backpropagation process required to teach the model how to navigate smoothly."
+#### **Module 10-11: ANN Training & Convergence**
+"During the **Model Training** phase, we monitor real-time convergence through Loss and Accuracy charts. This phase simulates the supervised learning process where the agent 'learns' the relationship between local sensors and optimal smooth movements."
 
 #### **Module 12: Online Navigation Simulation**
 "This is the core of the platform. We run a **Live Online Simulation** where the ML agent performs step-wise inference. Even if the ML makes a mistake, we've implemented an **Ultrasonic Safety Layer** that prevents collisions, ensuring the robot remains safe in complex environments."
 
 #### **Module 13-16: Analytics, Statistics & Export**
-"Finally, we use **Genkit AI** to generate an automated narrative analysis of the performance trade-offs. We calculate **Mean ± Standard Deviation** for all 600 experimental runs across all map types. All data can be exported as CSV or JSON for further validation in tools like SPSS or Python."
+"Finally, we use **Genkit AI** to generate an automated narrative analysis. We calculate **Mean ± Standard Deviation** for all 600 experimental runs across all map types. All data can be exported as CSV or JSON for further validation in statistical tools like SPSS."
 
 ---
 

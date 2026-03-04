@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useEffect } from 'react';
@@ -8,7 +7,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { MapType } from '@/lib/types';
-import { RefreshCw, Play, BarChart3, Settings2, Database } from 'lucide-react';
+import { RefreshCw, Play, BarChart3, Settings2, Database, Info } from 'lucide-react';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
 interface ScenarioControlsProps {
   onGenerate: (type: MapType, seed: number) => void;
@@ -60,7 +60,19 @@ export function ScenarioControls({
             </Select>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="seed" className="text-[10px] uppercase font-bold text-slate-400">Global Seed</Label>
+            <div className="flex items-center gap-1">
+              <Label htmlFor="seed" className="text-[10px] uppercase font-bold text-slate-400">Global Seed</Label>
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Info className="w-3 h-3 text-slate-300 cursor-help" />
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    <p className="text-[10px] max-w-[150px]">Ensures research reproducibility by creating identical environments for every user.</p>
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+            </div>
             <Input 
               id="seed" 
               type="number" 
