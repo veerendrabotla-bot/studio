@@ -31,16 +31,31 @@ While Python is standard for offline data science, this platform utilizes a **Ty
 
 ---
 
-## 3. Core Research Concepts
-### 3.1 Global Seed Value (Deterministic Randomness)
+## 3. Mathematical Foundations
+### 3.1 Energy Consumption Model
+The primary metric for battery longevity evaluation:
+$$Energy = Distance + (Penalty \times Turns)$$
+
+### 3.2 A* Search Cost Function
+$$f(n) = g(n) + (w \times h(n))$$
+Where $h(n)$ is the Manhattan Distance heuristic: $|x_1 - x_2| + |y_1 - y_2|$.
+
+### 3.3 ML Inference Scoring
+Action selection based on local feature vectors:
+$$Score = \text{DistToGoal} + \text{ActionCost} + \text{SafetyMargin}$$
+
+---
+
+## 4. Core Research Concepts
+### 4.1 Global Seed Value (Deterministic Randomness)
 **Definition**: A Seed Value is the starting numeric input for the system's Pseudo-Random Number Generator (PRNG). 
 - **Role in Research**: It ensures **Research Reproducibility**. By sharing a seed (e.g., `Seed: 42`), any other researcher can recreate the exact same obstacle configuration, allowing for independent verification of the algorithm's performance on that specific environment.
 - **Implementation**: Used in `src/lib/grid-utils.ts` to generate repeatable grid layouts (`SeededRandom` class).
 
 ---
 
-## 4. System Architecture & Workflow
-### 4.1 Folder Structure & File Responsibilities
+## 5. System Architecture & Workflow
+### 5.1 Folder Structure & File Responsibilities
 
 | Directory | Purpose | Key Files |
 | :--- | : :--- | :--- |
