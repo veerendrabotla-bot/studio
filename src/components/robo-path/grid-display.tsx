@@ -1,4 +1,3 @@
-
 "use client";
 
 import React from 'react';
@@ -46,9 +45,9 @@ export function GridDisplay({
     const isGoal = goal.x === x && goal.y === y;
 
     return cn(
-      "w-full h-full border-[1px] border-slate-800/20 transition-all duration-300",
-      isObstacle ? "bg-slate-900" : "bg-white",
-      isStart && "bg-indigo-600 scale-90 rounded-sm shadow-[0_0_15px_rgba(79,70,229,0.4)] z-10",
+      "w-full h-full border-[1.5px] border-slate-400/30 transition-all duration-300",
+      isObstacle ? "bg-slate-900 border-slate-900" : "bg-white",
+      isStart && "bg-[#2258CB] scale-90 rounded-sm shadow-[0_0_15px_rgba(34,88,203,0.4)] z-10",
       isGoal && "bg-rose-600 scale-90 rounded-sm shadow-[0_0_15px_rgba(225,29,72,0.4)] z-10",
       isEditable && !isStart && !isGoal && "cursor-pointer hover:bg-slate-200"
     );
@@ -59,7 +58,7 @@ export function GridDisplay({
   };
 
   return (
-    <div className="relative aspect-square w-full max-w-[600px] bg-slate-100 rounded-xl overflow-hidden shadow-2xl border border-slate-300 mx-auto">
+    <div className="relative aspect-square w-full max-w-[600px] bg-slate-50 rounded-xl overflow-hidden shadow-2xl border border-slate-300 mx-auto">
       <div 
         className="grid w-full h-full" 
         style={{ gridTemplateColumns: `repeat(${size}, 1fr)` }}
@@ -73,14 +72,14 @@ export function GridDisplay({
             >
               <div className={getCellClass(x, y)} />
               
-              {/* Path Indicators (Dots to allow overlapping visibility) */}
+              {/* Path Indicators (Overlapping dots) */}
               <div className="absolute inset-0 pointer-events-none flex items-center justify-center gap-0.5">
                 {showShortest && shortestAStar?.isSuccess && isPointInPath({x, y}, shortestAStar.path) && (
                   <div className="w-1.5 h-1.5 rounded-full bg-sky-400 shadow-[0_0_5px_rgba(56,189,248,0.8)]" />
                 )}
 
                 {showWeighted && weightedAStar?.isSuccess && isPointInPath({x, y}, weightedAStar.path) && (
-                  <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_5px_rgba(16,185,129,0.8)]" />
+                  <div className="w-1.5 h-1.5 rounded-full bg-[#1C8FAC] shadow-[0_0_5px_rgba(28,143,172,0.8)]" />
                 )}
 
                 {showSmooth && smoothAStar?.isSuccess && isPointInPath({x, y}, smoothAStar.path) && (
@@ -98,7 +97,7 @@ export function GridDisplay({
       
       <div className="absolute bottom-3 right-3 flex flex-col gap-1.5 bg-white/95 backdrop-blur-md p-3 rounded-lg text-[10px] font-bold shadow-xl border border-slate-200">
         <div className="flex items-center gap-2">
-          <div className="w-3 h-3 bg-indigo-600 rounded-sm" /> <span className="text-slate-700">Robot Start</span>
+          <div className="w-3 h-3 bg-[#2258CB] rounded-sm" /> <span className="text-slate-700">Robot Start</span>
         </div>
         <div className="flex items-center gap-2">
           <div className="w-3 h-3 bg-rose-600 rounded-sm" /> <span className="text-slate-700">Goal Node</span>
@@ -111,7 +110,7 @@ export function GridDisplay({
         )}
         {showWeighted && weightedAStar && (
           <div className="flex items-center gap-2">
-            <div className="w-2.5 h-2.5 bg-emerald-500 rounded-full" /> <span className="text-slate-500 font-medium">Alternative Path</span>
+            <div className="w-2.5 h-2.5 bg-[#1C8FAC] rounded-full" /> <span className="text-slate-500 font-medium">Alternative Path</span>
           </div>
         )}
         {showSmooth && smoothAStar && (

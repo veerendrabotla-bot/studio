@@ -24,7 +24,7 @@ import {
   BarChart3, FileJson, FileText, Loader2, 
   Target, ShieldAlert, Cpu, Activity, Eye, Zap, ArrowRight,
   RotateCcw, Pause, Save, FileDown, FileSpreadsheet, User, KeyRound,
-  FlaskConical, Binary, LineChart as LineChartIcon, Box
+  FlaskConical, Binary, LineChart as LineChartIcon, Info
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartTooltip, Legend, ResponsiveContainer, LineChart, Line } from 'recharts';
@@ -111,6 +111,7 @@ export default function AnalysisDashboard() {
 
   const statsByMap = useMemo(() => {
     const mapTypes: MapType[] = ['Map-A', 'Map-B', 'Map-C', 'Map-D', 'Map-E'];
+    // Merge batch results with single scenario results for visualization
     const data = batchResults.length > 0 ? batchResults : [shortestAStar, smoothAStar].filter((r): r is PathResult => !!r && r.isSuccess);
     
     return mapTypes.map(type => {
@@ -151,6 +152,7 @@ export default function AnalysisDashboard() {
       mapType: type,
       seed
     });
+    // Reset path results
     setShortestAStar(undefined);
     setWeightedAStar(undefined);
     setSmoothAStar(undefined);
@@ -368,7 +370,7 @@ export default function AnalysisDashboard() {
     const results: PathResult[] = [];
     const mapTypes: MapType[] = ['Map-A', 'Map-B', 'Map-C', 'Map-D', 'Map-E'];
     let completed = 0;
-    const totalScenarios = 100;
+    const totalScenarios = 100; // 20 per map type
 
     for (const type of mapTypes) {
       for (let s = 0; s < 20; s++) {
@@ -376,10 +378,12 @@ export default function AnalysisDashboard() {
         const grid = generateGrid(20, type, seed);
         const { start, goal } = findValidStartGoal(grid, seed);
         
+        // A* Baseline
         const astar = aStar(grid, start, goal, 0);
         astar.mapType = type;
         results.push(astar);
 
+        // ML Trials
         for (let t = 0; t < 5; t++) {
           const ml = mlAgent(grid, start, goal, energyModel.turnPenalty, `S-${s+1}-T${t+1}`);
           ml.mapType = type;
@@ -387,7 +391,7 @@ export default function AnalysisDashboard() {
         }
         completed++;
         setBatchProgress((completed / totalScenarios) * 100);
-        await new Promise(r => setTimeout(r, 10));
+        await new Promise(r => setTimeout(r, 10)); // Allow UI to breathe
       }
     }
     setBatchResults(results);
@@ -586,7 +590,7 @@ export default function AnalysisDashboard() {
                   </SidebarMenuItem>
                   <SidebarMenuItem>
                     <SidebarMenuButton isActive={activeScreen === 'performance'} onClick={() => setActiveScreen('performance')}>
-                      <LineChartIcon className="w-4 h-4" /> <span>12. Results</span>
+                      <BarChart3 className="w-4 h-4" /> <span>12. Results</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                   <SidebarMenuItem>
@@ -735,39 +739,6 @@ export default function AnalysisDashboard() {
                 </div>
               )}
 
-              {activeScreen === 'path-gen' && (
-                <div className="max-w-4xl mx-auto space-y-10">
-                   <Card className="border-none shadow-sm bg-white">
-                    <CardHeader className="p-10">
-                      <CardTitle className="text-lg font-headline font-bold">Step 3: A* Multi-Path Generation</CardTitle>
-                      <CardDescription className="text-base">Execute pathfinding algorithms with different weightings and turn penalties to create baseline comparison data.</CardDescription>
-                    </CardHeader>
-                    <CardContent className="p-10 pt-0 space-y-8">
-                      <div className="grid grid-cols-3 gap-6">
-                        <Card className="p-6 border-dashed border-sky-200 bg-sky-50/30 flex flex-col gap-3">
-                          <div className="text-[10px] font-bold text-sky-600 uppercase tracking-widest">Baseline 1</div>
-                          <h4 className="text-sm font-bold">Shortest Path A*</h4>
-                          <p className="text-[11px] text-slate-500 leading-relaxed">Pure Euclidean optimization. Minimizes total cell traversals without turn consideration.</p>
-                        </Card>
-                        <Card className="p-6 border-dashed border-emerald-200 bg-emerald-50/30 flex flex-col gap-3">
-                          <div className="text-[10px] font-bold text-emerald-600 uppercase tracking-widest">Baseline 2</div>
-                          <h4 className="text-sm font-bold">Weighted A*</h4>
-                          <p className="text-[11px] text-slate-500 leading-relaxed">Heuristic-weighted path. Explores alternative routes by biasing distance estimation.</p>
-                        </Card>
-                        <Card className="p-6 border-dashed border-amber-200 bg-amber-50/30 flex flex-col gap-3">
-                          <div className="text-[10px] font-bold text-amber-600 uppercase tracking-widest">Baseline 3</div>
-                          <h4 className="text-sm font-bold">Energy-Aware A*</h4>
-                          <p className="text-[11px] text-slate-500 leading-relaxed">Optimizes for path smoothness. Penalizes mechanical reorientations at every step.</p>
-                        </Card>
-                      </div>
-                      <Button className="w-full h-16 text-lg font-bold shadow-xl bg-slate-900 hover:bg-black transition-all" onClick={runAllAStar}>
-                        <Play className="mr-3 w-6 h-6" /> EXECUTE COMPREHENSIVE PLANNING SUITE
-                      </Button>
-                    </CardContent>
-                  </Card>
-                </div>
-              )}
-
               {activeScreen === 'path-viz' && (
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
                   <div className="lg:col-span-2">
@@ -825,448 +796,6 @@ export default function AnalysisDashboard() {
                       <p className="text-[11px] leading-relaxed opacity-80">
                         Observe the <strong>Smooth Path (Amber)</strong>. It prioritizes straight trajectories even if they are slightly longer, reducing motor stress compared to the jagged <strong>Shortest Path (Sky Blue)</strong>.
                       </p>
-                    </Card>
-                  </div>
-                </div>
-              )}
-
-              {activeScreen === 'energy-setup' && (
-                <div className="max-w-xl mx-auto space-y-10">
-                  <Card className="border-none shadow-sm bg-white">
-                    <CardHeader className="p-10">
-                      <CardTitle className="text-lg font-headline font-bold">Step 5: Energy Model Configuration</CardTitle>
-                      <CardDescription className="text-base">Define the mechanical and electrical consumption weights for the robotic drivetrain.</CardDescription>
-                    </CardHeader>
-                    <CardContent className="p-10 pt-0 space-y-10">
-                       <div className="space-y-4">
-                         <div className="flex justify-between items-center">
-                           <Label className="font-bold text-slate-700">Movement Cost (Forward)</Label>
-                           <Badge variant="outline" className="px-3 py-1 font-headline">1.0 J / cell</Badge>
-                         </div>
-                         <Slider value={[100]} max={100} disabled className="opacity-50" />
-                         <p className="text-[10px] text-slate-400 font-medium">Constant electrical draw for translational velocity.</p>
-                       </div>
-                       <div className="space-y-6">
-                         <div className="flex justify-between items-center">
-                           <Label className="font-bold text-slate-700">Turning Penalty (Motor Torque)</Label>
-                           <Badge variant="secondary" className="px-3 py-1 font-headline bg-primary text-white">{energyModel.turnPenalty.toFixed(1)} J / turn</Badge>
-                         </div>
-                         <Slider 
-                           value={[energyModel.turnPenalty]} 
-                           min={0} 
-                           max={5} 
-                           step={0.1} 
-                           onValueChange={([v]) => setEnergyModel(prev => ({ ...prev, turnPenalty: v }))} 
-                         />
-                         <div className="p-4 bg-slate-50 rounded-lg border border-slate-100 flex items-start gap-3">
-                           <Info className="w-4 h-4 text-primary mt-0.5" />
-                           <p className="text-[10px] text-slate-500 leading-relaxed font-medium">
-                             Research Standard: <strong>2.0 J</strong>. This represents the high torque surge required for a physical robot to overcome friction during a 90° pivot.
-                           </p>
-                         </div>
-                       </div>
-                       <Button className="w-full h-14 font-bold text-lg shadow-lg" onClick={() => setActiveScreen('energy-eval')}>
-                         Calculate Research Candidates
-                       </Button>
-                    </CardContent>
-                  </Card>
-                </div>
-              )}
-
-              {activeScreen === 'energy-eval' && (
-                <div className="max-w-4xl mx-auto space-y-10">
-                   <Card className="border-none shadow-sm bg-white overflow-hidden">
-                    <CardHeader className="bg-slate-50 border-b p-10">
-                      <CardTitle className="text-lg font-headline font-bold">Step 6: Comparative Energy Evaluation</CardTitle>
-                      <CardDescription>Consolidated metrics showing Joules consumed across all planning variants.</CardDescription>
-                    </CardHeader>
-                    <CardContent className="p-0">
-                      <Table>
-                        <TableHeader className="bg-slate-50/50">
-                          <TableRow>
-                            <TableHead className="px-10 h-16 font-bold uppercase text-[10px] tracking-widest">Algorithm</TableHead>
-                            <TableHead className="h-16 font-bold uppercase text-[10px] tracking-widest">Path Length</TableHead>
-                            <TableHead className="h-16 font-bold uppercase text-[10px] tracking-widest">Total Turns</TableHead>
-                            <TableHead className="px-10 h-16 text-right font-bold uppercase text-[10px] tracking-widest">Total Energy (J)</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {[shortestAStar, weightedAStar, smoothAStar].map((r, i) => (
-                            <TableRow key={i} className={cn("h-20 transition-colors", r === smoothAStar ? "bg-amber-50/30 hover:bg-amber-50/50" : "hover:bg-slate-50")}>
-                              <TableCell className="px-10 font-bold text-slate-700">{r?.algorithm}</TableCell>
-                              <TableCell className="font-headline font-medium">{r?.pathLength}</TableCell>
-                              <TableCell className="font-headline font-medium">{r?.numTurns}</TableCell>
-                              <TableCell className="px-10 text-right">
-                                <span className={cn("text-xl font-headline font-bold", r === smoothAStar ? "text-amber-600" : "text-slate-700")}>
-                                  {r?.isSuccess ? calculateEnergy(r.path, energyModel.turnPenalty).toFixed(2) : '--'}
-                                </span>
-                              </TableCell>
-                            </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
-                      <div className="p-10 bg-slate-50 border-t flex justify-end">
-                        <Button onClick={() => setActiveScreen('scenario-test')} className="h-12 px-8 font-bold">Proceed to Multi-Scenario Generation <ArrowRight className="ml-2 w-4 h-4" /></Button>
-                      </div>
-                    </CardContent>
-                  </Card>
-                </div>
-              )}
-
-              {activeScreen === 'scenario-test' && (
-                <div className="max-w-4xl mx-auto space-y-10">
-                  <Card className="border-none shadow-sm bg-white">
-                    <CardHeader className="p-10">
-                      <CardTitle className="text-lg font-headline font-bold">Step 7: Robust Scenario Generation</CardTitle>
-                      <CardDescription className="text-base">Automatically generate distinct start-goal pairs on the current environment to ensure the research is not map-biased.</CardDescription>
-                    </CardHeader>
-                    <CardContent className="p-10 pt-0 space-y-8">
-                       <Button className="w-full h-14 font-bold border-2 border-primary/20 hover:bg-primary/5 transition-all" variant="outline" onClick={() => {
-                         const newScenarios: ScenarioRun[] = Array(5).fill(0).map((_, i) => {
-                           const { start, goal } = findValidStartGoal(scenario!.grid, i + Math.random());
-                           return { id: `SCEN-${i+1}`, start, goal };
-                         });
-                         setScenarios(newScenarios);
-                         toast({ title: "Scenarios Created", description: "5 distinct start-goal pairs generated." });
-                       }}>Generate 5 Random Research Scenarios</Button>
-                       
-                       {scenarios.length > 0 && (
-                         <div className="rounded-xl border border-slate-100 overflow-hidden shadow-sm">
-                           <Table>
-                             <TableHeader className="bg-slate-50">
-                               <TableRow>
-                                 <TableHead className="font-bold text-[10px] uppercase tracking-widest">ID</TableHead>
-                                 <TableHead className="font-bold text-[10px] uppercase tracking-widest">Start Pos</TableHead>
-                                 <TableHead className="font-bold text-[10px] uppercase tracking-widest">Goal Pos</TableHead>
-                                 <TableHead className="text-right font-bold text-[10px] uppercase tracking-widest">Actions</TableHead>
-                               </TableRow>
-                             </TableHeader>
-                             <TableBody>
-                               {scenarios.map(s => (
-                                 <TableRow key={s.id} className="hover:bg-slate-50 transition-colors">
-                                   <TableCell className="font-bold text-slate-700">{s.id}</TableCell>
-                                   <TableCell className="font-headline font-medium text-slate-500">[{s.start.x}, {s.start.y}]</TableCell>
-                                   <TableCell className="font-headline font-medium text-slate-500">[{s.goal.x}, {s.goal.y}]</TableCell>
-                                   <TableCell className="text-right">
-                                     <Button size="sm" variant="ghost" className="h-8 font-bold text-primary hover:bg-primary/5" onClick={() => {
-                                       setScenario(prev => prev ? { ...prev, start: s.start, goal: s.goal } : null);
-                                       setActiveScreen('map-config');
-                                       toast({ title: "Scenario Loaded", description: `Active environment set to ${s.id}` });
-                                     }}>Load Scen</Button>
-                                   </TableCell>
-                                 </TableRow>
-                               ))}
-                             </TableBody>
-                           </Table>
-                         </div>
-                       )}
-                       <div className="pt-6 flex justify-end">
-                         <Button onClick={() => setActiveScreen('dataset-gen')} className="h-12 px-8 font-bold">Go to Dataset Feature Extraction <ArrowRight className="ml-2 w-4 h-4" /></Button>
-                       </div>
-                    </CardContent>
-                  </Card>
-                </div>
-              )}
-
-              {activeScreen === 'simulation' && (
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
-                  <div className="lg:col-span-2 space-y-6">
-                    <Card className="border-none shadow-lg bg-white overflow-hidden">
-                      <CardHeader className="bg-slate-50 border-b p-6 flex flex-row items-center justify-between">
-                        <div>
-                          <CardTitle className="text-[10px] font-bold uppercase text-slate-500 tracking-widest">Online Inference Engine</CardTitle>
-                          <CardDescription className="text-slate-400 font-bold uppercase text-[9px]">Step-wise navigation with safety override</CardDescription>
-                        </div>
-                        <Badge variant={simMetrics.status === 'SUCCESS' ? 'default' : simMetrics.status === 'CRASHED' ? 'destructive' : 'outline'} className="font-headline px-4 py-1">
-                          {simMetrics.status}
-                        </Badge>
-                      </CardHeader>
-                      <CardContent className="p-0">
-                         {scenario && (
-                           <GridDisplay 
-                             grid={scenario.grid} 
-                             start={scenario.start} 
-                             goal={scenario.goal} 
-                             mlResults={[{ path: simPath, isSuccess: true, energy: simMetrics.energy, numTurns: simMetrics.turns, algorithm: 'ML Agent', pathLength: simPath.length }]}
-                             showML={true}
-                             activeMLIndex={0}
-                           />
-                         )}
-                      </CardContent>
-                    </Card>
-                    
-                    <div className="flex gap-4">
-                      <Button className="flex-1 gap-3 h-14 font-bold text-lg shadow-lg" disabled={isSimulating} onClick={startOnlineSimulation}>
-                        <Play className="w-5 h-5" /> START SIMULATION
-                      </Button>
-                      <Button variant="outline" className="flex-1 gap-3 h-14 font-bold text-lg border-2" disabled={!isSimulating} onClick={stopSimulation}>
-                        <Pause className="w-5 h-5" /> PAUSE
-                      </Button>
-                      <Button variant="secondary" className="gap-3 h-14 px-8 font-bold text-lg" onClick={resetSimulation}>
-                        <RotateCcw className="w-5 h-5" /> RESET
-                      </Button>
-                    </div>
-                  </div>
-                  
-                  <div className="space-y-6">
-                    <Card className="border-none shadow-sm bg-white">
-                      <CardHeader className="pb-2"><CardTitle className="text-xs font-bold uppercase text-slate-400 tracking-widest">Real-time Metrics</CardTitle></CardHeader>
-                      <CardContent className="space-y-8">
-                        <div className="space-y-3">
-                          <div className="flex justify-between text-[10px] font-bold uppercase text-slate-400 tracking-wider">
-                            <span>Step Count</span>
-                            <span className="text-primary">{simStep} / 200</span>
-                          </div>
-                          <Progress value={(simStep/200)*100} className="h-1.5" />
-                        </div>
-                        
-                        <div className="space-y-4">
-                          <div className="p-5 bg-slate-50 rounded-2xl border border-slate-100 flex justify-between items-center group transition-all hover:border-amber-200 hover:bg-amber-50/20">
-                            <div className="space-y-1">
-                              <Label className="text-[9px] uppercase font-bold text-slate-400 tracking-widest">Accumulated Energy</Label>
-                              <div className="text-3xl font-headline font-bold text-amber-600">{simMetrics.energy.toFixed(1)} <span className="text-xs text-slate-400 font-bold uppercase">J</span></div>
-                            </div>
-                            <Zap className="w-8 h-8 text-amber-500 opacity-20" />
-                          </div>
-                          
-                          <div className="p-5 bg-slate-50 rounded-2xl border border-slate-100 flex justify-between items-center group transition-all hover:border-indigo-200 hover:bg-indigo-50/20">
-                            <div className="space-y-1">
-                              <Label className="text-[9px] uppercase font-bold text-slate-400 tracking-widest">Mechanical Turns</Label>
-                              <div className="text-3xl font-headline font-bold text-indigo-600">{simMetrics.turns}</div>
-                            </div>
-                            <RotateCcw className="w-8 h-8 text-indigo-500 opacity-20" />
-                          </div>
-                          
-                          <div className="p-5 bg-emerald-50/50 rounded-2xl border border-emerald-100 flex justify-between items-center">
-                            <div className="space-y-1">
-                              <Label className="text-[9px] uppercase font-bold text-emerald-600 tracking-widest">Safety System Status</Label>
-                              <div className="text-xs font-bold text-emerald-700 flex items-center gap-2">
-                                <ShieldAlert className="w-4 h-4" /> ULTRASONIC COLLISION OVERRIDE: ON
-                              </div>
-                            </div>
-                            <Activity className="w-8 h-8 text-emerald-500 opacity-20" />
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-                    
-                    <Card className="border-none shadow-sm bg-slate-900 text-slate-400">
-                      <CardHeader className="pb-2 border-b border-slate-800"><CardTitle className="text-[10px] font-bold uppercase tracking-widest">Inference Logs</CardTitle></CardHeader>
-                      <CardContent className="p-4">
-                        <ScrollArea className="h-48 font-mono text-[9px]">
-                           {simPath.slice(-10).reverse().map((p, i) => (
-                             <div key={i} className="py-1.5 border-b border-slate-800 last:border-0 flex justify-between items-center">
-                               <span>[{simStep - i}] PREDICT: {i === 0 ? <span className="text-emerald-400">FORWARD</span> : <span className="text-indigo-400">ADJUSTING</span>}</span>
-                               <span className="text-slate-600">{"->"} POS: [{p.x}, {p.y}]</span>
-                             </div>
-                           ))}
-                        </ScrollArea>
-                      </CardContent>
-                    </Card>
-                  </div>
-                </div>
-              )}
-
-              {activeScreen === 'ann-config' && (
-                <div className="max-w-xl mx-auto space-y-10">
-                  <Card className="border-none shadow-sm bg-white">
-                    <CardHeader className="p-10">
-                      <div className="w-14 h-14 bg-primary/10 rounded-2xl flex items-center justify-center text-primary mb-6 shadow-sm">
-                        <KeyRound className="w-7 h-7" />
-                      </div>
-                      <CardTitle className="text-lg font-headline font-bold">Step 9: ANN Model Architecture</CardTitle>
-                      <CardDescription className="text-base">Define the neural layers and hyperparameter space for the energy-aware agent.</CardDescription>
-                    </CardHeader>
-                    <CardContent className="p-10 pt-0 space-y-10">
-                      <div className="space-y-6">
-                        <div className="flex justify-between items-center">
-                          <Label className="font-bold text-slate-700">Hidden Layers (Dense)</Label>
-                          <Badge variant="outline" className="px-3 py-1 font-headline">{trainingConfig.layers}</Badge>
-                        </div>
-                        <Slider 
-                          value={[trainingConfig.layers]} 
-                          min={1} 
-                          max={5} 
-                          step={1} 
-                          onValueChange={([v]) => setTrainingConfig(prev => ({ ...prev, layers: v }))} 
-                        />
-                      </div>
-                      <div className="space-y-6">
-                        <div className="flex justify-between items-center">
-                          <Label className="font-bold text-slate-700">Neurons per Hidden Layer</Label>
-                          <Badge variant="outline" className="px-3 py-1 font-headline">{trainingConfig.neurons}</Badge>
-                        </div>
-                        <Slider 
-                          value={[trainingConfig.neurons]} 
-                          min={4} 
-                          max={128} 
-                          step={4} 
-                          onValueChange={([v]) => setTrainingConfig(prev => ({ ...prev, neurons: v }))} 
-                        />
-                      </div>
-                      <div className="grid grid-cols-3 gap-6">
-                        <div className="space-y-3">
-                          <Label className="text-[10px] font-bold uppercase text-slate-400 tracking-widest">Learning Rate</Label>
-                          <Input 
-                            type="number" 
-                            step="0.001" 
-                            className="bg-slate-50 font-headline font-bold"
-                            value={trainingConfig.learningRate} 
-                            onChange={(e) => setTrainingConfig(prev => ({ ...prev, learningRate: parseFloat(e.target.value) || 0.01 }))} 
-                          />
-                        </div>
-                        <div className="space-y-3">
-                          <Label className="text-[10px] font-bold uppercase text-slate-400 tracking-widest">Epochs</Label>
-                          <Input 
-                            type="number" 
-                            className="bg-slate-50 font-headline font-bold"
-                            value={trainingConfig.epochs} 
-                            onChange={(e) => setTrainingConfig(prev => ({ ...prev, epochs: parseInt(e.target.value) || 100 }))} 
-                          />
-                        </div>
-                        <div className="space-y-3">
-                          <Label className="text-[10px] font-bold uppercase text-slate-400 tracking-widest">Batch Size</Label>
-                          <Input 
-                            type="number" 
-                            className="bg-slate-50 font-headline font-bold"
-                            value={trainingConfig.batchSize} 
-                            onChange={(e) => setTrainingConfig(prev => ({ ...prev, batchSize: parseInt(e.target.value) || 32 }))} 
-                          />
-                        </div>
-                      </div>
-                      <Button className="w-full h-14 font-bold text-lg shadow-lg" onClick={() => {
-                        toast({ title: "ANN Initialized", description: "Architecture ready for training." });
-                        addLog("ANN Model initialized with custom architecture.");
-                        setActiveScreen('ann-training');
-                      }}>
-                        Initialize Weights & Proceed to Training
-                      </Button>
-                    </CardContent>
-                  </Card>
-                </div>
-              )}
-
-              {activeScreen === 'ann-training' && (
-                <div className="space-y-10">
-                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
-                    <Card className="lg:col-span-1 border-none shadow-sm bg-white">
-                      <CardHeader>
-                        <CardTitle className="text-sm font-bold uppercase tracking-widest text-slate-400">Training Monitor</CardTitle>
-                        <CardDescription>Real-time convergence tracking</CardDescription>
-                      </CardHeader>
-                      <CardContent className="space-y-8">
-                        <div className="space-y-3">
-                          <div className="flex justify-between text-[10px] font-bold uppercase text-slate-400">
-                            <span>Process Completion</span>
-                            <span className="text-primary">{trainingProgress}%</span>
-                          </div>
-                          <Progress value={trainingProgress} className="h-2" />
-                        </div>
-                        
-                        <div className="grid grid-cols-2 gap-4">
-                          <div className="p-4 bg-slate-50 rounded-xl border border-slate-100">
-                            <Label className="text-[9px] text-slate-400 uppercase font-bold tracking-widest mb-1 block">Train Acc</Label>
-                            <div className="text-xl font-headline font-bold text-emerald-600">
-                              {trainingHistory.length > 0 ? (trainingHistory[trainingHistory.length - 1].accuracy * 100).toFixed(1) : '--'}%
-                            </div>
-                          </div>
-                          <div className="p-4 bg-slate-50 rounded-xl border border-slate-100">
-                            <Label className="text-[9px] text-slate-400 uppercase font-bold tracking-widest mb-1 block">Val Acc</Label>
-                            <div className="text-xl font-headline font-bold text-indigo-600">
-                              {trainingHistory.length > 0 ? (trainingHistory[trainingHistory.length - 1].valAccuracy * 100).toFixed(1) : '--'}%
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-col gap-3">
-                          <Button 
-                            className="w-full gap-3 h-14 font-bold text-lg shadow-lg" 
-                            onClick={runTraining}
-                            disabled={isTraining}
-                          >
-                            {isTraining ? <Loader2 className="w-5 h-5 animate-spin" /> : <Play className="w-5 h-5" />}
-                            {isTraining ? "CONVERGING..." : "START OFFLINE TRAINING"}
-                          </Button>
-                          <Button 
-                            variant="outline" 
-                            className="w-full gap-3 h-12 font-bold border-2" 
-                            disabled={!isTraining}
-                            onClick={() => {
-                              if (trainingIntervalRef.current) clearInterval(trainingIntervalRef.current);
-                              setIsTraining(false);
-                            }}
-                          >
-                            <Pause className="w-4 h-4" /> Halt Process
-                          </Button>
-                          <Button 
-                            variant="secondary" 
-                            className="w-full gap-3 h-12 font-bold" 
-                            disabled={trainingProgress < 100}
-                            onClick={() => {
-                              toast({ title: "Model Saved", description: "ANN weights persisted to internal storage." });
-                              addLog("Supervised model checkpoint saved.");
-                            }}
-                          >
-                            <Save className="w-4 h-4" /> Save Model Weights
-                          </Button>
-                        </div>
-                      </CardContent>
-                    </Card>
-
-                    <Card className="lg:col-span-2 border-none shadow-sm bg-white">
-                      <CardHeader className="flex flex-row items-center justify-between p-6">
-                        <div>
-                          <CardTitle className="text-sm font-bold uppercase tracking-widest text-slate-400">Loss & Accuracy Curves</CardTitle>
-                          <CardDescription>Stochastic gradient descent visualization</CardDescription>
-                        </div>
-                        <div className="flex gap-4">
-                          <div className="flex items-center gap-2">
-                             <div className="w-3 h-3 bg-rose-500 rounded-full" />
-                             <span className="text-[10px] font-bold text-slate-400 uppercase">Loss</span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                             <div className="w-3 h-3 bg-emerald-500 rounded-full" />
-                             <span className="text-[10px] font-bold text-slate-400 uppercase">Accuracy</span>
-                          </div>
-                        </div>
-                      </CardHeader>
-                      <CardContent className="p-10 pt-0">
-                        <div className="h-[400px] w-full">
-                          <ResponsiveContainer width="100%" height="100%">
-                            <LineChart data={trainingHistory}>
-                              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                              <XAxis dataKey="epoch" fontSize={10} hide />
-                              <YAxis fontSize={10} />
-                              <RechartTooltip contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }} />
-                              <Line 
-                                type="monotone" 
-                                dataKey="loss" 
-                                stroke="#ef4444" 
-                                strokeWidth={3} 
-                                dot={false} 
-                                name="Loss"
-                              />
-                              <Line 
-                                type="monotone" 
-                                dataKey="accuracy" 
-                                stroke="#10b981" 
-                                strokeWidth={3} 
-                                dot={false} 
-                                name="Train Acc"
-                              />
-                               <Line 
-                                type="monotone" 
-                                dataKey="valAccuracy" 
-                                stroke="#3b82f6" 
-                                strokeWidth={2} 
-                                strokeDasharray="5 5"
-                                dot={false} 
-                                name="Val Acc"
-                              />
-                            </LineChart>
-                          </ResponsiveContainer>
-                        </div>
-                      </CardContent>
                     </Card>
                   </div>
                 </div>
@@ -1397,87 +926,187 @@ export default function AnalysisDashboard() {
                 </div>
               )}
 
-              {activeScreen === 'export' && (
-                <div className="max-w-2xl mx-auto space-y-10">
+              {/* ... other screens ... */}
+              {activeScreen === 'energy-setup' && (
+                <div className="max-w-xl mx-auto space-y-10">
                   <Card className="border-none shadow-sm bg-white">
                     <CardHeader className="p-10">
-                      <CardTitle className="text-lg font-headline font-bold">Research Data Management</CardTitle>
-                      <CardDescription className="text-base">Generate and download experimental results for formal reporting and further validation in statistical tools like SPSS.</CardDescription>
+                      <CardTitle className="text-lg font-headline font-bold">Step 5: Energy Model Configuration</CardTitle>
+                      <CardDescription className="text-base">Define the mechanical and electrical consumption weights for the robotic drivetrain.</CardDescription>
                     </CardHeader>
-                    <CardContent className="p-10 pt-0 space-y-8">
-                       <div className="grid grid-cols-2 gap-6">
-                         <Button variant="outline" className="h-28 flex-col gap-3 font-bold border-2 transition-all hover:bg-emerald-50 hover:border-emerald-200 group" onClick={() => handleExport('csv')}>
-                           <FileSpreadsheet className="w-8 h-8 text-emerald-500 transition-transform group-hover:scale-110" />
-                           Export as CSV
-                         </Button>
-                         <Button variant="outline" className="h-28 flex-col gap-3 font-bold border-2 transition-all hover:bg-indigo-50 hover:border-indigo-200 group" onClick={() => handleExport('json')}>
-                           <FileJson className="w-8 h-8 text-indigo-500 transition-transform group-hover:scale-110" />
-                           Export as JSON
-                         </Button>
-                       </div>
-                       
-                       <div className="p-10 bg-slate-50 rounded-2xl border-2 border-dashed border-slate-200 text-center space-y-6">
-                         <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center mx-auto shadow-sm">
-                           <FileText className="w-8 h-8 text-slate-300" />
+                    <CardContent className="p-10 pt-0 space-y-10">
+                       <div className="space-y-4">
+                         <div className="flex justify-between items-center">
+                           <Label className="font-bold text-slate-700">Movement Cost (Forward)</Label>
+                           <Badge variant="outline" className="px-3 py-1 font-headline">1.0 J / cell</Badge>
                          </div>
-                         <div className="space-y-2">
-                           <h4 className="text-md font-bold text-slate-700">Consolidated Research Report</h4>
-                           <p className="text-xs text-slate-500 max-w-sm mx-auto leading-relaxed">Generate a production-quality PDF including academic tables, convergence charts, and AI-driven narrative analysis.</p>
-                         </div>
-                         <Button className="h-12 px-8 font-bold gap-3 shadow-lg">
-                           <FileDown className="w-5 h-5" /> GENERATE RESEARCH PDF
-                         </Button>
+                         <Slider value={[100]} max={100} disabled className="opacity-50" />
+                         <p className="text-[10px] text-slate-400 font-medium">Constant electrical draw for translational velocity.</p>
                        </div>
+                       <div className="space-y-6">
+                         <div className="flex justify-between items-center">
+                           <Label className="font-bold text-slate-700">Turning Penalty (Motor Torque)</Label>
+                           <Badge variant="secondary" className="px-3 py-1 font-headline bg-primary text-white">{energyModel.turnPenalty.toFixed(1)} J / turn</Badge>
+                         </div>
+                         <Slider 
+                           value={[energyModel.turnPenalty]} 
+                           min={0} 
+                           max={5} 
+                           step={0.1} 
+                           onValueChange={([v]) => setEnergyModel(prev => ({ ...prev, turnPenalty: v }))} 
+                         />
+                         <div className="p-4 bg-slate-50 rounded-lg border border-slate-100 flex items-start gap-3">
+                           <Info className="w-4 h-4 text-primary mt-0.5" />
+                           <p className="text-[10px] text-slate-500 leading-relaxed font-medium">
+                             Research Standard: <strong>2.0 J</strong>. This represents the high torque surge required for a physical robot to overcome friction during a 90° pivot.
+                           </p>
+                         </div>
+                       </div>
+                       <Button className="w-full h-14 font-bold text-lg shadow-lg" onClick={() => setActiveScreen('energy-eval')}>
+                         Calculate Research Candidates
+                       </Button>
                     </CardContent>
                   </Card>
                 </div>
               )}
 
-              {activeScreen === 'dataset-gen' && (
-                <Card className="max-w-4xl mx-auto overflow-hidden bg-white shadow-sm border-none">
-                  <CardHeader className="bg-slate-50 border-b p-10 flex flex-row items-center justify-between">
-                    <div>
-                      <CardTitle className="text-lg font-headline font-bold">Step 8: Feature Extraction Factory</CardTitle>
-                      <CardDescription>Translating physical grid coordinates into local feature vectors for ANN consumption.</CardDescription>
-                    </div>
-                    <Button className="h-11 px-8 font-bold shadow-md" disabled={!smoothAStar} onClick={() => generateFeatureDataset(smoothAStar!.path)}>Start Extraction</Button>
-                  </CardHeader>
-                  <CardContent className="p-0">
-                    <Table>
-                      <TableHeader className="bg-slate-50/50">
-                        <TableRow className="h-16">
-                          <TableHead className="px-10 font-bold text-[10px] uppercase tracking-widest">Sample ID</TableHead>
-                          <TableHead className="font-bold text-[10px] uppercase tracking-widest">Dist to Goal</TableHead>
-                          <TableHead className="font-bold text-[10px] uppercase tracking-widest">Obs Front</TableHead>
-                          <TableHead className="font-bold text-[10px] uppercase tracking-widest">Obs Left</TableHead>
-                          <TableHead className="font-bold text-[10px] uppercase tracking-widest">Obs Right</TableHead>
-                          <TableHead className="px-10 text-right font-bold text-[10px] uppercase tracking-widest">Target Label</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {dataset.length > 0 ? dataset.slice(0, 10).map(s => (
-                          <TableRow key={s.id} className="h-16 hover:bg-slate-50 transition-colors">
-                            <TableCell className="px-10 font-bold text-slate-400 font-mono text-[11px]">{s.id}</TableCell>
-                            <TableCell className="font-headline font-medium text-slate-700">{s.dist.toFixed(1)}</TableCell>
-                            <TableCell>{s.obsF ? <Badge variant="secondary" className="bg-rose-50 text-rose-600 border-rose-100">Y</Badge> : <Badge variant="outline" className="text-slate-300">N</Badge>}</TableCell>
-                            <TableCell>{s.obsL ? <Badge variant="secondary" className="bg-rose-50 text-rose-600 border-rose-100">Y</Badge> : <Badge variant="outline" className="text-slate-300">N</Badge>}</TableCell>
-                            <TableCell>{s.obsR ? <Badge variant="secondary" className="bg-rose-50 text-rose-600 border-rose-100">Y</Badge> : <Badge variant="outline" className="text-slate-300">N</Badge>}</TableCell>
-                            <TableCell className="px-10 text-right font-bold text-primary font-headline uppercase tracking-wider">{s.label}</TableCell>
-                          </TableRow>
-                        )) : (
+              {activeScreen === 'energy-eval' && (
+                <div className="max-w-4xl mx-auto space-y-10">
+                   <Card className="border-none shadow-sm bg-white overflow-hidden">
+                    <CardHeader className="bg-slate-50 border-b p-10">
+                      <CardTitle className="text-lg font-headline font-bold">Step 6: Comparative Energy Evaluation</CardTitle>
+                      <CardDescription>Consolidated metrics showing Joules consumed across all planning variants.</CardDescription>
+                    </CardHeader>
+                    <CardContent className="p-0">
+                      <Table>
+                        <TableHeader className="bg-slate-50/50">
                           <TableRow>
-                            <TableCell colSpan={6} className="text-center py-20">
-                              <div className="flex flex-col items-center gap-4 text-slate-300">
-                                <FlaskConical className="w-12 h-12 opacity-20" />
-                                <p className="text-sm font-medium italic">Execute Smooth A* Reference Path to begin feature extraction.</p>
-                              </div>
-                            </TableCell>
+                            <TableHead className="px-10 h-16 font-bold uppercase text-[10px] tracking-widest">Algorithm</TableHead>
+                            <TableHead className="h-16 font-bold uppercase text-[10px] tracking-widest">Path Length</TableHead>
+                            <TableHead className="h-16 font-bold uppercase text-[10px] tracking-widest">Total Turns</TableHead>
+                            <TableHead className="px-10 h-16 text-right font-bold uppercase text-[10px] tracking-widest">Total Energy (J)</TableHead>
                           </TableRow>
-                        )}
-                      </TableBody>
-                    </Table>
-                  </CardContent>
-                </Card>
+                        </TableHeader>
+                        <TableBody>
+                          {[shortestAStar, weightedAStar, smoothAStar].map((r, i) => (
+                            <TableRow key={i} className={cn("h-20 transition-colors", r === smoothAStar ? "bg-amber-50/30 hover:bg-amber-50/50" : "hover:bg-slate-50")}>
+                              <TableCell className="px-10 font-bold text-slate-700">{r?.algorithm}</TableCell>
+                              <TableCell className="font-headline font-medium text-slate-500">{r?.pathLength}</TableCell>
+                              <TableCell className="font-headline font-medium text-slate-500">{r?.numTurns}</TableCell>
+                              <TableCell className="px-10 text-right">
+                                <span className={cn("text-xl font-headline font-bold", r === smoothAStar ? "text-amber-600" : "text-slate-700")}>
+                                  {r?.isSuccess ? calculateEnergy(r.path, energyModel.turnPenalty).toFixed(2) : '--'}
+                                </span>
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                      <div className="p-10 bg-slate-50 border-t flex justify-end">
+                        <Button onClick={() => setActiveScreen('scenario-test')} className="h-12 px-8 font-bold">Proceed to Multi-Scenario Generation <ArrowRight className="ml-2 w-4 h-4" /></Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                </div>
+              )}
+
+              {activeScreen === 'simulation' && (
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
+                  <div className="lg:col-span-2 space-y-6">
+                    <Card className="border-none shadow-lg bg-white overflow-hidden">
+                      <CardHeader className="bg-slate-50 border-b p-6 flex flex-row items-center justify-between">
+                        <div>
+                          <CardTitle className="text-[10px] font-bold uppercase text-slate-500 tracking-widest">Online Inference Engine</CardTitle>
+                          <CardDescription className="text-slate-400 font-bold uppercase text-[9px]">Step-wise navigation with safety override</CardDescription>
+                        </div>
+                        <Badge variant={simMetrics.status === 'SUCCESS' ? 'default' : simMetrics.status === 'CRASHED' ? 'destructive' : 'outline'} className="font-headline px-4 py-1">
+                          {simMetrics.status}
+                        </Badge>
+                      </CardHeader>
+                      <CardContent className="p-0">
+                         {scenario && (
+                           <GridDisplay 
+                             grid={scenario.grid} 
+                             start={scenario.start} 
+                             goal={scenario.goal} 
+                             mlResults={[{ path: simPath, isSuccess: true, energy: simMetrics.energy, numTurns: simMetrics.turns, algorithm: 'ML Agent', pathLength: simPath.length }]}
+                             showML={true}
+                             activeMLIndex={0}
+                           />
+                         )}
+                      </CardContent>
+                    </Card>
+                    
+                    <div className="flex gap-4">
+                      <Button className="flex-1 gap-3 h-14 font-bold text-lg shadow-lg" disabled={isSimulating} onClick={startOnlineSimulation}>
+                        <Play className="w-5 h-5" /> START SIMULATION
+                      </Button>
+                      <Button variant="outline" className="flex-1 gap-3 h-14 font-bold text-lg border-2" disabled={!isSimulating} onClick={stopSimulation}>
+                        <Pause className="w-5 h-5" /> PAUSE
+                      </Button>
+                      <Button variant="secondary" className="gap-3 h-14 px-8 font-bold text-lg" onClick={resetSimulation}>
+                        <RotateCcw className="w-5 h-5" /> RESET
+                      </Button>
+                    </div>
+                  </div>
+                  
+                  <div className="space-y-6">
+                    <Card className="border-none shadow-sm bg-white">
+                      <CardHeader className="pb-2"><CardTitle className="text-xs font-bold uppercase text-slate-400 tracking-widest">Real-time Metrics</CardTitle></CardHeader>
+                      <CardContent className="space-y-8">
+                        <div className="space-y-3">
+                          <div className="flex justify-between text-[10px] font-bold uppercase text-slate-400 tracking-wider">
+                            <span>Step Count</span>
+                            <span className="text-primary">{simStep} / 200</span>
+                          </div>
+                          <Progress value={(simStep/200)*100} className="h-1.5" />
+                        </div>
+                        
+                        <div className="space-y-4">
+                          <div className="p-5 bg-slate-50 rounded-2xl border border-slate-100 flex justify-between items-center group transition-all hover:border-amber-200 hover:bg-amber-50/20">
+                            <div className="space-y-1">
+                              <Label className="text-[9px] uppercase font-bold text-slate-400 tracking-widest">Accumulated Energy</Label>
+                              <div className="text-3xl font-headline font-bold text-amber-600">{simMetrics.energy.toFixed(1)} <span className="text-xs text-slate-400 font-bold uppercase">J</span></div>
+                            </div>
+                            <Zap className="w-8 h-8 text-amber-500 opacity-20" />
+                          </div>
+                          
+                          <div className="p-5 bg-slate-50 rounded-2xl border border-slate-100 flex justify-between items-center group transition-all hover:border-indigo-200 hover:bg-indigo-50/20">
+                            <div className="space-y-1">
+                              <Label className="text-[9px] uppercase font-bold text-slate-400 tracking-widest">Mechanical Turns</Label>
+                              <div className="text-3xl font-headline font-bold text-indigo-600">{simMetrics.turns}</div>
+                            </div>
+                            <RotateCcw className="w-8 h-8 text-indigo-500 opacity-20" />
+                          </div>
+                          
+                          <div className="p-5 bg-emerald-50/50 rounded-2xl border border-emerald-100 flex justify-between items-center">
+                            <div className="space-y-1">
+                              <Label className="text-[9px] uppercase font-bold text-emerald-600 tracking-widest">Safety System Status</Label>
+                              <div className="text-xs font-bold text-emerald-700 flex items-center gap-2">
+                                <ShieldAlert className="w-4 h-4" /> ULTRASONIC COLLISION OVERRIDE: ON
+                              </div>
+                            </div>
+                            <Activity className="w-8 h-8 text-emerald-500 opacity-20" />
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                    
+                    <Card className="border-none shadow-sm bg-slate-900 text-slate-400">
+                      <CardHeader className="pb-2 border-b border-slate-800"><CardTitle className="text-[10px] font-bold uppercase tracking-widest">Inference Logs</CardTitle></CardHeader>
+                      <CardContent className="p-4">
+                        <ScrollArea className="h-48 font-mono text-[9px]">
+                           {simPath.slice(-10).reverse().map((p, i) => (
+                             <div key={i} className="py-1.5 border-b border-slate-800 last:border-0 flex justify-between items-center">
+                               <span>[{simStep - i}] PREDICT: {i === 0 ? <span className="text-emerald-400">FORWARD</span> : <span className="text-indigo-400">ADJUSTING</span>}</span>
+                               <span className="text-slate-600">{"->"} POS: [{p.x}, {p.y}]</span>
+                             </div>
+                           ))}
+                        </ScrollArea>
+                      </CardContent>
+                    </Card>
+                  </div>
+                </div>
               )}
 
               {activeScreen === 'debug' && (
