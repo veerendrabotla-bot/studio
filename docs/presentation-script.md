@@ -10,48 +10,30 @@
 
 ---
 
-### **2. Technology Stack & Data Integrity (1 minute)**
-"Technically, the platform is built using **Next.js 15 and TypeScript**. I chose this stack to create a high-fidelity, zero-installation simulation environment."
+### **2. Technology Stack & The Python Question (1 minute)**
+"Technically, the platform is built using **Next.js 15 and TypeScript**. I chose this over a traditional Python stack for two specific reasons:
+1. **Accessibility**: It provides a zero-installation, interactive environment that runs instantly in any browser.
+2. **High-Fidelity Visualization**: It allows us to watch the ML agent perform step-wise inference in real-time on a 20x20 grid, which is much more effective for demonstrating navigation behavior than static Python plots."
 
-"A critical point to mention: **No mock data is used in this project.** 
-- All paths are calculated in real-time by my A* implementation.
-- All energy metrics are derived from a live mathematical model.
-- Performance summaries are generated using **Genkit AI** via the Gemini 2.5 Flash model, which analyzes the actual experimental results of each session."
-
----
-
-### **3. The 16-Step Research Workflow (3-4 minutes)**
-
-#### **Module 1-2: Environment Configuration & Reproducibility**
-"We begin by logging into the **Secure Research Dashboard**. The platform supports 5 standardized map architectures. A key feature here is the **Global Seed Value**."
-
-"**Definition**: A seed is the numeric starting point for our random generation. By using a fixed seed, we transform 'random obstacles' into **Deterministic Environments**. This is fundamental for **Research Reproducibility**—it allows any peer reviewer to use my seed to recreate the exact same environment and verify my experimental findings."
-
-#### **Module 3-4: A* Baseline & Path Visualization**
-"Next, we generate three A* baselines:
-1. **Shortest Path (Sky Blue)**: Pure distance optimization.
-2. **Alternative Path (Emerald)**: Weighted A*.
-3. **Smooth Path (Amber)**: Energy-Aware A* that applies a penalty for every turn. 
-We visualize these overlays on a high-contrast discrete grid where every cell border is clearly defined for spatial analysis."
-
-#### **Module 5-6: Energy Modeling & Evaluation**
-"We implement a strict energy model: **Energy = Distance + (Penalty × Turns)**. By adjusting the 'Turning Penalty' slider, we can see how the energy consumption of our candidates changes. This allows us to select the 'Energy Optimal' path to serve as our training reference."
-
-#### **Module 7-9: Dataset Factory & ANN Configuration**
-"To ensure robustness, we extract local feature vectors from the smooth path. We build a feature matrix of `[Distance to Goal, Obstacle Front, Obstacle Left, Obstacle Right]` for every step. We then configure our Artificial Neural Network architecture, adjusting hidden layers and batch sizes to prepare for training."
-
-#### **Module 10-11: ANN Training & Convergence**
-"During the **Model Training** phase, we monitor real-time convergence through Loss and Accuracy charts. This phase simulates the supervised learning process where the agent 'learns' the relationship between local sensors and optimal smooth movements."
-
-#### **Module 12: Online Navigation Simulation**
-"This is the core of the platform. We run a **Live Online Simulation** where the ML agent performs step-wise inference. Even if the ML makes a mistake, we've implemented an **Ultrasonic Safety Layer** that prevents collisions, ensuring the robot remains safe in complex environments."
-
-#### **Module 13-16: Analytics, Statistics & Export**
-"Finally, we use **Genkit AI** to generate an automated narrative analysis. We calculate **Mean ± Standard Deviation** for all 600 experimental runs across all map types. All data can be exported as CSV or JSON for further validation in statistical tools like SPSS."
+"**Important Note**: No mock data is used. Every path is calculated live by my A* engine, and all energy metrics are derived from a strict mathematical model. If further offline analysis is needed, the platform can export all 600 trials directly to CSV for use in Python's Matplotlib or SPSS."
 
 ---
 
-### **4. Conclusion (30 seconds)**
-"In summary, RoboPath AI demonstrates that by shifting the optimization target from distance to energy (smoothness), we can significantly extend robotic battery life. The platform provides a complete, automated pipeline for validating these navigation hypotheses in a repeatable, academic-grade environment."
+### **3. The Research Workflow (3 minutes)**
 
-"Thank you, Professor. I am now open for any technical questions regarding the pathfinding logic or the ML feature extraction."
+#### **Module 1-4: Environment & Reproducibility**
+"We begin with environment configuration. A key feature here is the **Global Seed Value**. This ensures **Research Reproducibility**. By sharing a fixed seed, any peer reviewer can recreate the exact same obstacle configuration to verify my findings."
+
+#### **Module 5-7: A* Baseline & Energy Modeling**
+"We generate three A* baselines: Shortest, Alternative, and Smooth. We apply our energy formula: **Energy = Distance + (Penalty × Turns)**. By adjusting the turning penalty, we see exactly how Joules are consumed by each path variant."
+
+#### **Module 8-12: ML Training & Online Simulation**
+"We then extract local feature vectors—Distance to Goal and Obstacle proximity—to train our agent. In the **Live Simulation**, the ML agent performs 'Online Inference.' We've even included an **Ultrasonic Safety Layer** to prevent collisions during the learning phase."
+
+#### **Module 13-16: Analytics & Export**
+"Finally, we use **Genkit AI** to generate a performance narrative. We calculate **Mean ± Standard Deviation** for all 600 runs across 5 map types, which can then be exported for academic review."
+
+---
+
+### **4. Conclusion**
+"In summary, RoboPath AI proves that prioritizing energy efficiency over distance can significantly extend robotic battery life. Thank you, Professor. I am now open for any technical questions."
