@@ -23,7 +23,9 @@
 ### **3. The 16-Step Research Workflow (3-4 minutes)**
 
 #### **Module 1-2: Environment Configuration & Reproducibility**
-"We begin by logging into the **Secure Research Dashboard**. The platform supports 5 standardized map architectures. A key feature here is the **Global Seed Value**. This ensures **Research Reproducibility**—by sharing the seed, any other researcher can recreate the exact same obstacle environment for peer verification."
+"We begin by logging into the **Secure Research Dashboard**. The platform supports 5 standardized map architectures. A key feature here is the **Global Seed Value**."
+
+"**Definition**: A seed is the numeric starting point for our random generation. By using a fixed seed, we transform 'random obstacles' into **Deterministic Environments**. This is fundamental for **Research Reproducibility**—it allows any peer reviewer to use my seed to recreate the exact same environment and verify my experimental findings."
 
 #### **Module 3-4: A* Baseline & Path Visualization**
 "Next, we generate three A* baselines:

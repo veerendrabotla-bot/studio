@@ -29,36 +29,25 @@ While Python is standard for offline data science, this platform utilizes a **Ty
 - **Model**: Gemini 2.5 Flash (via Google Generative AI plugin).
 - **Prompting**: Structured Handlebars templates for academic performance analysis.
 
-### 2.4 Deployment & Infrastructure
-- **Hosting**: Firebase App Hosting (Next.js SSR optimized).
-- **Persistence**: Firebase Firestore (Blueprint ready).
-- **Authentication**: Firebase Auth.
+---
+
+## 3. Core Research Concepts
+### 3.1 Global Seed Value (Deterministic Randomness)
+**Definition**: A Seed Value is the starting numeric input for the system's Pseudo-Random Number Generator (PRNG). 
+- **Role in Research**: It ensures **Research Reproducibility**. By sharing a seed (e.g., `Seed: 42`), any other researcher can recreate the exact same obstacle configuration, allowing for independent verification of the algorithm's performance on that specific environment.
+- **Implementation**: Used in `src/lib/grid-utils.ts` to generate repeatable grid layouts (`SeededRandom` class).
 
 ---
 
-## 3. System Architecture & Workflow
-### 3.1 Folder Structure & File Responsibilities
+## 4. System Architecture & Workflow
+### 4.1 Folder Structure & File Responsibilities
 
 | Directory | Purpose | Key Files |
-| :--- | :--- | :--- |
+| :--- | : :--- | :--- |
 | `src/app/` | Routing & Layout | `page.tsx`, `layout.tsx`, `globals.css` |
 | `src/ai/` | Genkit AI Logic | `genkit.ts`, `flows/analyze-path-planning-performance.ts` |
 | `src/lib/` | Research Logic | `pathfinding.ts`, `grid-utils.ts`, `stats-utils.ts`, `types.ts` |
 | `src/components/` | UI Modules | `robo-path/analysis-dashboard.tsx`, `robo-path/grid-display.tsx` |
-
-### 3.2 Real-time Algorithms (The "Engine")
-Unlike platforms that use pre-recorded data, RoboPath AI executes live computations:
-1.  **Classical Search (`src/lib/pathfinding.ts`)**: Implements a priority-queue based A* algorithm.
-2.  **ML Inference Simulation (`src/lib/pathfinding.ts`)**: Mimics a Supervised Learning Agent using local feature vectors.
-3.  **Energy Modeling**: A live accumulation of $E = \sum distance + (penalty \times \sum turns)$ performed during path traversal.
-
----
-
-## 4. Verification of Real-time Operation
-To verify that no mock data is used, researchers can:
-- **Change the Map Seed**: Observe that paths and energy values update instantly to the new environment.
-- **Modify Turn Penalty**: Observe that A* recalculates a "Smoother" path when the penalty increases.
-- **Add Manual Obstacles**: The "Safety Layer" in the simulation will dynamically adjust the ML agent's path.
 
 ---
 *End of Document*
