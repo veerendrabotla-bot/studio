@@ -10,12 +10,10 @@
 
 ---
 
-### **2. Technology Stack & The Python Question (1 minute)**
-"Technically, the platform is built using **Next.js 15 and TypeScript**. I chose this over a traditional Python stack for two specific reasons:
-1. **Accessibility**: It provides a zero-installation, interactive environment that runs instantly in any browser.
-2. **High-Fidelity Visualization**: It allows us to watch the ML agent perform step-wise inference in real-time on a 20x20 grid, which is much more effective for demonstrating navigation behavior than static Python plots."
+### **2. Technology Stack & The Python Roadmap (1 minute)**
+"The platform is currently built using **Next.js 15 and TypeScript**. While Python is standard for offline analysis, I chose a browser-based stack for the **Initial Research Phase** to provide a zero-installation, interactive environment."
 
-"**Important Note**: No mock data is used. Every path is calculated live by my A* engine, and all energy metrics are derived from a strict mathematical model. If further offline analysis is needed, the platform can export all 600 trials directly to CSV for use in Python's Matplotlib or SPSS."
+"**Important Note**: No mock data is used. Every path is calculated live by my search engine. However, the system is designed with a **Python/FastAPI Roadmap**. For Phase 2, we can easily offload the mathematical logic to a FastAPI backend to leverage libraries like PyTorch or ROS, while keeping this interactive frontend for visualization."
 
 ---
 
